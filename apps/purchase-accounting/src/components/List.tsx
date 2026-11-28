@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { statusRank } from '@/lib/delivery-status';
+import { calculateSnackBudget } from '@/lib/snack-budget';
 import { Plus, Trash2, MoreVertical, Undo, Archive as ArchiveIcon, ArrowUpDown, Camera, ClipboardPaste } from 'lucide-react';
 import { List as ListType, ExpenseCard as ExpenseCardType, Tag } from '@/types';
 import { ExpenseCard } from './ExpenseCard';
@@ -19,6 +20,8 @@ import { toast } from 'sonner';
 interface ListProps {
   list: ListType;
   tags: Tag[];
+  snackBudgetPerPerson: number;
+  snackBudgetRateReady: boolean;
   purchaseSuggestions?: PurchaseSuggestion[];
   onUpdateList: (id: string, updates: Partial<ListType>) => void;
   onAddCard: () => void;
@@ -44,6 +47,8 @@ export interface PurchaseSuggestion {
 export function List({ 
   list, 
   tags, 
+  snackBudgetPerPerson,
+  snackBudgetRateReady,
   purchaseSuggestions = [],
   onUpdateList, 
   onAddCard,
@@ -102,6 +107,7 @@ export function List({
   const displayedRuiguangBudget = list.snackBudget ? ruiguangRemaining : 0;
 
   const handlePasteSnackBudget = async () => {
+    if (!snackBudgetRateReady) return;
     let text = '';
     try {
       text = await navigator.clipboard.readText();
@@ -109,30 +115,13 @@ export function List({
       text = window.prompt('請貼上當月同仁名單（可從 Excel 或文字檔貼上）') || '';
     }
 
-    const employeeNames = [...new Set(
-      text
-        .split(/\t|\r?\n/)
-        .map((name) => name.trim())
-        .filter(Boolean)
-    )];
-
-    if (employeeNames.length === 0) {
-      toast.error('沒有讀取到同仁名單');
-      return;
+    try {
+      const snackBudget = calculateSnackBudget(text, snackBudgetPerPerson);
+      onUpdateList(list.id, { snackBudget });
+      toast.success(`已依 ${snackBudget.employeeCount} 位同仁、每人 $${snackBudgetPerPerson} 計算當月預算`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : '預算計算失敗');
     }
-
-    const employeeCount = employeeNames.length;
-    const total = employeeCount * 150;
-    onUpdateList(list.id, {
-      snackBudget: {
-        employeeCount,
-        total,
-        neihu: employeeCount * 50,
-        ruiguang: employeeCount * 100,
-        updatedAt: new Date().toISOString(),
-      },
-    });
-    toast.success(`已依 ${employeeCount} 位同仁計算當月預算`);
   };
 
   const startBudgetEdit = (store: 'neihu' | 'ruiguang') => {
@@ -495,10 +484,16 @@ export function List({
             ${totalAmount.toLocaleString('zh-TW')}
           </div>
           <div className="flex items-center gap-2">
+            {(list.snackBudget?.employeeCount ?? 0) > 0 && (
+              <span className="text-xs text-muted-foreground whitespace-nowrap" title="貼上名單的人數（重複姓名只計一次）">
+                {list.snackBudget!.employeeCount} 人
+              </span>
+            )}
             <Button
               variant="outline"
               size="icon"
               onClick={handlePasteSnackBudget}
+              disabled={!snackBudgetRateReady}
               className="h-8 w-8 shrink-0"
               aria-label="貼上當月同仁名單並計算預算"
               title="貼上當月同仁名單並計算預算"

@@ -36,6 +36,8 @@ import { Keyboard, Scrollbar } from 'swiper/modules';
 import 'swiper/css';
 import 'swiper/css/scrollbar';
 import { APP_VERSION } from '@/lib/version';
+import { useFirebaseSnackBudgetRate } from '@/hooks/useFirebase';
+import { validSnackBudgetRate } from '@/lib/snack-budget';
 
 async function copyTextToClipboard(text: string) {
   try {
@@ -81,6 +83,7 @@ function nextListName(lists: ListType[]) {
 }
 
 const Index = () => {
+  const { perPerson: snackBudgetPerPerson, loading: snackRateLoading, error: snackRateError, savePerPerson } = useFirebaseSnackBudgetRate();
   // Firebase hooks
   const { lists: firebaseLists, loading: listsLoading, saveLists } = useFirebaseLists();
   const { tags: firebaseTags, loading: tagsLoading, saveTags } = useFirebaseTags();
@@ -523,6 +526,7 @@ const Index = () => {
         archivedLists,
         businessNumberText,
         snackCopyText,
+        ...(!snackRateLoading && !snackRateError ? { snackBudgetPerPerson } : {}),
         exportDate: new Date().toISOString(),
         version: APP_VERSION,
       };
@@ -557,6 +561,10 @@ const Index = () => {
       try {
         const content = e.target?.result as string;
         const importData = JSON.parse(content);
+        if (importData.snackBudgetPerPerson !== undefined && !validSnackBudgetRate(importData.snackBudgetPerPerson)) {
+          toast.error('檔案的每人零食預算格式不正確');
+          return;
+        }
         
         if (!importData.lists || !Array.isArray(importData.lists)) {
           toast.error('檔案格式不正確');
@@ -585,6 +593,9 @@ const Index = () => {
 
         if (typeof importData.snackCopyText === 'string') {
           await saveSnackCopyText(importData.snackCopyText);
+        }
+        if (importData.snackBudgetPerPerson !== undefined) {
+          await savePerPerson(importData.snackBudgetPerPerson);
         }
         
         toast.success('資料匯入成功並已同步到 Firebase');
@@ -795,6 +806,8 @@ const Index = () => {
                     <List
                       list={list}
                       tags={tags}
+                      snackBudgetPerPerson={snackBudgetPerPerson}
+                      snackBudgetRateReady={!snackRateLoading && !snackRateError}
                       purchaseSuggestions={suggestionsByListId[list.id] || []}
                       onUpdateList={handleUpdateList}
                       onAddCard={() => handleAddCard(list.id)}

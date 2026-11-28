@@ -8,6 +8,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useFirebaseTags, useFirebaseBusinessNumberText, useFirebaseSnackCopyText } from '@/hooks/useFirebase';
 import { DEFAULT_TAGS } from '@/types';
 import { cn } from '@/lib/utils';
+import { useFirebaseSnackBudgetRate } from '@/hooks/useFirebase';
+import { validSnackBudgetRate } from '@/lib/snack-budget';
+import { toast } from 'sonner';
 import {
   DndContext,
   DragEndEvent,
@@ -133,6 +136,26 @@ function SortableTagRow({
 
 export default function TagSettings() {
   const navigate = useNavigate();
+  const { perPerson, loading: rateLoading, error: rateError, savePerPerson } = useFirebaseSnackBudgetRate();
+  const [rateInput, setRateInput] = useState('');
+  const [rateSaving, setRateSaving] = useState(false);
+  useEffect(() => { if (!rateLoading && !rateError) setRateInput(String(perPerson)); }, [perPerson, rateLoading, rateError]);
+  const handleRateSubmit = async () => {
+    if (rateLoading || rateError || rateSaving) return;
+    const value = Number(rateInput);
+    if (!rateInput.trim() || !validSnackBudgetRate(value)) {
+      toast.error('每人預算須為 0 至 1,000,000 元，最多兩位小數');
+      return;
+    }
+    if (value === perPerson) return;
+    setRateSaving(true);
+    try {
+      await savePerPerson(value);
+      toast.success('每人零食預算已儲存');
+    } catch {
+      toast.error('每人零食預算儲存失敗，請再試一次');
+    } finally { setRateSaving(false); }
+  };
   const { tags: firebaseTags, loading: tagsLoading, saveTags } = useFirebaseTags();
   const {
     businessNumberText: firebaseBusinessNumberText,
@@ -282,6 +305,21 @@ export default function TagSettings() {
 
         <div className="space-y-3">
           <h2 className="font-semibold text-lg">零食</h2>
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="snack-budget-rate" className="text-sm font-medium">每人每月預算（元）</label>
+            <Input
+              id="snack-budget-rate"
+              value={rateInput}
+              inputMode="decimal"
+              className="w-32 text-right tabular-nums"
+              disabled={rateLoading || !!rateError || rateSaving}
+              onChange={event => setRateInput(event.target.value)}
+              onFocus={event => event.target.select()}
+              onBlur={handleRateSubmit}
+              onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+            />
+            {rateError && <span role="alert" className="text-sm text-destructive">{rateError}</span>}
+          </div>
           <div className="bg-card rounded-lg p-4 border border-border">
             <Textarea
               value={snackCopyText}

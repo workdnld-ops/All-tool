@@ -7,6 +7,7 @@ export interface SnackBudgetSettings {
 
 export interface MonthlySnackBudget extends SnackBudgetSettings {
   employeeCount: number;
+  perPerson?: number;
   total: number;
   updatedAt: string;
 }

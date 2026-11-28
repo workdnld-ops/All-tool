@@ -3,6 +3,32 @@ import { ref, set, update, remove, onValue, get, off } from 'firebase/database';
 import { database, getUserId } from '@/lib/firebase';
 import { List as ListType, Tag } from '@/types';
 import { toast } from 'sonner';
+import { DEFAULT_SNACK_BUDGET_PER_PERSON, validSnackBudgetRate } from '@/lib/snack-budget';
+
+export function useFirebaseSnackBudgetRate() {
+  const [perPerson, setPerPerson] = useState(DEFAULT_SNACK_BUDGET_PER_PERSON);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const userId = getUserId();
+  useEffect(() => onValue(ref(database, `users/${userId}/snackBudgetPerPerson`), snapshot => {
+    const value = snapshot.val();
+    if (value !== null && !validSnackBudgetRate(value)) {
+      setError('每人預算資料格式不正確');
+    } else {
+      setPerPerson(value ?? DEFAULT_SNACK_BUDGET_PER_PERSON);
+      setError('');
+    }
+    setLoading(false);
+  }, () => {
+    setError('每人預算讀取失敗，請重新整理');
+    setLoading(false);
+  }), [userId]);
+  const savePerPerson = useCallback(async (value: number) => {
+    if (!validSnackBudgetRate(value)) throw new Error('每人預算須為 0 至 1,000,000 元，最多兩位小數');
+    await set(ref(database, `users/${userId}/snackBudgetPerPerson`), value);
+  }, [userId]);
+  return { perPerson, loading, error, savePerPerson };
+}
 
 export function useFirebaseLists() {
   const [lists, setLists] = useState<ListType[]>([]);
