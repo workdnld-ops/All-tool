@@ -1,5 +1,6 @@
 export const STORES = {neihu:'內湖', ruiguang:'瑞光'};
 export const DEFAULT_RATE = 15000;
+export const DEFAULT_RATIO = Object.freeze({neihu:100,ruiguang:200});
 export const PURCHASE_NUMBERS = [1,2,3,4,5];
 const validNumber = number => PURCHASE_NUMBERS.includes(number);
 const INPUT_LIMIT = 100000000;
@@ -15,13 +16,39 @@ export function validDate(value) {
 }
 export const countRoster = text => new Set(String(text).split(/[\t\r\n]+/).map(name=>name.trim()).filter(Boolean)).size;
 
-export function fromRoster(count, rate) {
+export function mondayCount(month) {
+  if (!validMonth(month)) throw new Error('月份不正確。');
+  const [year,number] = month.split('-').map(Number);
+  const start = new Date(Date.UTC(year,number-1,1)).getUTCDay();
+  const days = new Date(Date.UTC(year,number,0)).getUTCDate();
+  return 1+Math.floor((days-1-((8-start)%7))/7);
+}
+const RATIO_ERROR = '比例請填 0 至 10,000，最多兩位小數，兩店不能同時為 0。';
+function validRatio(ratio) {
+  return object(ratio) && ['neihu','ruiguang'].every(key=>cents(ratio[key]) && ratio[key]<=1000000) &&
+    ratio.neihu+ratio.ruiguang>0;
+}
+export function checkRatio(neihu,ruiguang) {
+  const weights = [neihu,ruiguang].map(value=>{
+    const raw = String(value).trim();
+    return /^\d{1,5}(?:\.\d{1,2})?$/.test(raw)?Math.round(Number(raw)*100):NaN;
+  });
+  const ratio = {neihu:weights[0],ruiguang:weights[1]};
+  if (!validRatio(ratio)) throw new Error(RATIO_ERROR);
+  return ratio;
+}
+export function splitBudget(total,ratio=DEFAULT_RATIO) {
+  if (!validRatio(ratio)) throw new Error(RATIO_ERROR);
+  if (!cents(total)) throw new Error('總預算金額不正確。');
+  const weight = BigInt(ratio.neihu+ratio.ruiguang);
+  const neihu = Number((BigInt(total)*BigInt(ratio.neihu)+weight/2n)/weight);
+  return {neihu,ruiguang:total-neihu};
+}
+export function fromRoster(count, rate, ratio=DEFAULT_RATIO) {
   if (!Number.isSafeInteger(count) || count < 1 || !cents(rate) || rate > INPUT_LIMIT || !cents(count * rate)) {
     throw new Error('請確認名單人數及每人預算。');
   }
-  const total = count * rate;
-  const neihu = Math.round(total / 3);
-  return {count, rate, neihu, ruiguang:total-neihu};
+  return {count,rate,...splitBudget(count*rate,ratio)};
 }
 export function checkMoney(input, allowZero = true) {
   const raw = String(input).trim();
@@ -31,7 +58,7 @@ export function checkMoney(input, allowZero = true) {
   }
   return amount;
 }
-export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, copied:{}});
+export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, ratios:{}, copied:{}});
 const optionalCents = value => value === undefined || cents(value);
 function validBudget(budget) {
   return object(budget) && ['neihu','ruiguang','count','rate'].every(key=>optionalCents(budget[key])) &&
@@ -70,12 +97,13 @@ export function decodeState(raw) {
   if (raw === null) return emptyState();
   const fail = () => { throw new Error('零食櫃資料格式不正確，已停止寫入。'); };
   if (!object(raw) || raw.version !== 1 || !cents(raw.rate) || raw.rate > INPUT_LIMIT) return fail();
-  const {entries = {}, budgets = {}, copied = {}} = raw;
-  if (!object(entries) || !object(budgets) || !object(copied) ||
+  const {entries = {}, budgets = {}, ratios = {}, copied = {}} = raw;
+  if (!object(entries) || !object(budgets) || !object(ratios) || !object(copied) ||
     !Object.entries(entries).every(([id,row])=>idValid(id)&&validEntry(row)) ||
     !Object.entries(budgets).every(([month,budget])=>validMonth(month)&&validBudget(budget)) ||
+    !Object.entries(ratios).every(([month,ratio])=>validMonth(month)&&validRatio(ratio)) ||
     !Object.entries(copied).every(([id,value])=>idValid(id)&&value===true)) return fail();
-  return {...raw,entries,budgets,copied};
+  return {...raw,entries,budgets,ratios,copied};
 }
 export function applyCommand(raw, command) {
   const state = structuredClone(decodeState(raw));
@@ -97,9 +125,18 @@ export function applyCommand(raw, command) {
   } else if (command.type === 'rate') {
     if (!cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('每人預算格式不正確。');
     state.rate = command.amount;
-  } else if (command.type === 'budget' || command.type === 'roster') {
+  } else if (['budget','roster','ratio'].includes(command.type)) {
     if (!validMonth(command.month)) throw new Error('月份不正確。');
-    if (command.type === 'roster') state.budgets[command.month] = fromRoster(command.count, state.rate);
+    if (command.type === 'roster') state.budgets[command.month] = fromRoster(command.count,state.rate,state.ratios[command.month]);
+    else if (command.type === 'ratio') {
+      if (!validRatio(command.ratio)) throw new Error(RATIO_ERROR);
+      const budget = state.budgets[command.month];
+      if (budget) {
+        const total = (budget.neihu??0)+(budget.ruiguang??0);
+        state.budgets[command.month] = {...budget,...splitBudget(total,command.ratio)};
+      }
+      state.ratios[command.month] = command.ratio;
+    }
     else {
       if (!storeValid(command.store) || !cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('店別或預算不正確。');
       state.budgets[command.month] = {...state.budgets[command.month],[command.store]:command.amount};

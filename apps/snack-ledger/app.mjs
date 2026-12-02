@@ -1,5 +1,6 @@
-import { STORES as stores, PURCHASE_NUMBERS, checkMoney, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.1.0';
-import { connect } from './storage.mjs?v=1.1.0';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, mondayCount, purchaseDetails, purchaseTitle, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.3.0';
+import { connect } from './storage.mjs?v=1.3.0';
+import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
   settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -18,6 +19,7 @@ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateStyle:'s
 const current=today.slice(0,7);
 const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
+const entrySwipe=bindEntrySwipe($('entries'));
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
 let state=emptyState();
 let displayedMonths='';
@@ -30,7 +32,7 @@ function monthLabel(value){
   return value.slice(0,4)+' 年 '+Number(value.slice(5))+' 月';
 }
 function renderMonthPicker(){
-  const months=new Set([month,...Object.keys(state.budgets)]);
+  const months=new Set([month,...Object.keys(state.budgets),...Object.keys(state.ratios)]);
   for(const row of Object.values(state.entries))months.add(row.month);
   for(let offset=-12;offset<=2;offset++)months.add(shift(current,offset));
   const options=[...months].filter(validMonth).sort((a,b)=>b.localeCompare(a)).join(',');
@@ -57,26 +59,33 @@ function render(){
   const entries=Object.entries(state.entries).filter(([,row])=>row.month===month).map(([id,row])=>({...row,id})).sort((a,b)=>b.date.localeCompare(a.date));
   const filtered=entries.filter(row=>!storeFilter||row.store===storeFilter);
   const totals=summarizePurchases(entries);
+  const weeks=mondayCount(month);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
   $('jump-current').disabled=month===current;
   renderMonthPicker();
   $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
+  $('budget-weeks').textContent=weeks+' 週';
   $('budgets').innerHTML=storeKeys.map(store=>{
     const spent=totals[store];
     const limit=budget?.[store];
-    const spentText=money(spent), limitText=limit===undefined?'未設定':money(limit);
+    const remainingText=limit===undefined?'—':money(limit-spent);
+    const weeklyText=limit===undefined?'—':money(Math.round(limit/weeks))+'（週）';
+    const limitText=limit===undefined?'未設定':money(limit);
     return '<button type="button" '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget" title="編輯'+stores[store]+'預算" '+
-      'aria-label="'+stores[store]+'，已花費 '+spentText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+
-      '<span class="budget-amount '+(limit!==undefined&&spent>limit?'danger':'')+'">'+spentText+'/'+limitText+'</span>'+icon('edit')+'</button>';
+      'aria-label="'+stores[store]+'，剩餘 '+remainingText+'，每週 '+weeklyText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+
+      '<span class="budget-amount"><span class="'+(limit!==undefined&&spent>limit?'danger':'')+'">'+remainingText+'</span>/'+weeklyText+'/'+limitText+'</span>'+icon('edit')+'</button>';
   }).join('');
   $('self-total').textContent=money(totals.self);
   $('others-total').textContent=money(totals.others);
   $('count').textContent=filtered.length+' 筆';
   $('filters').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.filter===storeFilter)));
-  $('entries').innerHTML=filtered.map(row=>'<button '+(!ready?'disabled ':'')+'class="entry" data-entry="'+html(row.id)+'"><time datetime="'+html(row.date)+'">'+(row.date?html(row.date.slice(5).replace('-','/')):'—')+
+  entrySwipe.reset();
+  $('entries').innerHTML=filtered.map(row=>'<div class="entry-row" data-store="'+row.store+'" data-entry="'+html(row.id)+'">'+
+    '<button type="button" class="entry-delete" disabled aria-label="刪除 '+html(purchaseTitle(row))+'">刪除</button>'+
+    '<button type="button" '+(!ready?'disabled ':'')+'class="entry"><time datetime="'+html(row.date)+'">'+(row.date?html(row.date.slice(5).replace('-','/')):'—')+
     '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name">'+html(purchaseTitle(row))+
-    '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button>'
+    '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button></div>'
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
   for(const id of ['settings','roster','add'])$(id).disabled=!ready;
 }
@@ -147,16 +156,26 @@ function openEntry(row){
       if(storeFilter&&storeFilter!==entry.store)storeFilter=entry.store;
       finish(row?'已更新支出':'已新增支出');
     });
-  if(row)$('delete-entry').onclick=()=>show('刪除這筆支出？','<p>'+html(purchaseTitle(row))+' · '+money(row.amount)+'</p>',
-    '<button type="button" id="back-to-entry">返回</button><button type="submit" class="danger">確認刪除</button>',async ()=>{
+  if(row)$('delete-entry').onclick=()=>confirmDelete(row,true);
+}
+function confirmDelete(row,fromEditor=false){
+  entrySwipe.reset();
+  const cancel=fromEditor?'<button type="button" id="back-to-entry">返回</button>':'<button type="button" data-action="cancel">取消</button>';
+  show('刪除這筆支出？','<p>'+html(purchaseTitle(row))+' · '+money(row.amount)+'</p>',
+    cancel+'<button type="submit" class="delete-confirm">確認刪除</button>',async ()=>{
       await repository.commit({type:'delete',id:row.id,previous:row});finish('已刪除支出');
     });
-  $('dialog-actions').onclick=e=>{if(e.target.id==='back-to-entry')openEntry(row);};
+  if(fromEditor)$('back-to-entry').onclick=()=>openEntry(row);
+  else form.querySelector('[data-action="cancel"]').focus();
 }
 $('add').onclick=()=>openEntry();
 $('entries').onclick=e=>{
-  const id=e.target.closest('[data-entry]')?.dataset.entry;
-  if(ready&&id&&state.entries[id])openEntry({...state.entries[id],id});
+  const row=e.target.closest('.entry-row'), id=row?.dataset.entry;
+  if(!ready||!id||!state.entries[id])return;
+  const entry={...state.entries[id],id};
+  const action=e.target.closest('.entry-delete');
+  if(action&&!action.disabled)confirmDelete(entry);
+  else if(e.target.closest('.entry')&&!entrySwipe.dismiss(row))openEntry(entry);
 };
 $('filters').onclick=e=>{
   const button=e.target.closest('[data-filter]');
@@ -187,7 +206,7 @@ $('roster').onclick=()=>{
     });
   const textarea=form.elements.names;
   const preview=()=>{
-    const count=countRoster(textarea.value), budget=count?fromRoster(count,state.rate):{neihu:0,ruiguang:0};
+    const count=countRoster(textarea.value), budget=count?fromRoster(count,state.rate,state.ratios[target]):{neihu:0,ruiguang:0};
     $('roster-summary').textContent=count+' 人 × '+money(state.rate)+' · 內湖 '+money(budget.neihu)+'／瑞光 '+money(budget.ruiguang);
   };
   textarea.oninput=preview;
@@ -195,14 +214,45 @@ $('roster').onclick=()=>{
 };
 $('settings').onclick=openSettings;
 function openSettings(){
+  const target=month, ratio=state.ratios[target]??DEFAULT_RATIO;
   show('設定',
-    '<label>每人每月預算（元）<input name="rate" inputmode="decimal" value="'+state.rate/100+'" required></label>'+
-    '<p class="helper">下次貼上名單時套用，不重算舊月份。</p>'+
-    '<button type="button" id="preview-import">從採購記帳複製</button>',actions('儲存'),async data=>{
+    '<div class="settings-section"><label>每人每月預算（元）<input name="rate" inputmode="decimal" value="'+state.rate/100+'" required></label>'+
+    '<p class="helper">下次貼上名單時套用，不重算舊月份。</p></div>'+
+    '<div class="settings-section"><p class="field">'+monthLabel(target)+'</p><button type="button" id="monthly-ratio">當月預算比例'+
+    '<span class="helper">'+ratio.neihu/100+' : '+ratio.ruiguang/100+'</span></button></div>'+
+    '<div class="settings-section"><button type="button" id="preview-import">從採購記帳複製</button></div>',actions('儲存每人預算'),async data=>{
       await repository.commit({type:'rate',amount:checkMoney(data.get('rate'))});
       finish('已更新每人預算');
     });
   $('preview-import').onclick=openImport;
+  $('monthly-ratio').onclick=()=>openMonthlyRatio(target);
+}
+function openMonthlyRatio(target){
+  const ratio=state.ratios[target]??DEFAULT_RATIO;
+  const budget=state.budgets[target];
+  show('當月預算比例','<p class="field">'+monthLabel(target)+'</p>'+
+    '<div class="split"><label>內湖<input name="neihu" inputmode="decimal" value="'+ratio.neihu/100+'" required></label>'+
+    '<label>瑞光<input name="ruiguang" inputmode="decimal" value="'+ratio.ruiguang/100+'" required></label></div>'+
+    '<p id="ratio-preview" class="helper" aria-live="polite"></p>',
+    '<button type="button" id="back-to-settings">返回</button><button type="submit" class="primary">儲存比例</button>',async data=>{
+      const next=checkRatio(data.get('neihu'),data.get('ruiguang'));
+      await repository.commit({type:'ratio',month:target,ratio:next});
+      finish('已更新當月預算比例');
+    });
+  const preview=()=>{
+    try{
+      const next=checkRatio(form.elements.neihu.value,form.elements.ruiguang.value);
+      const total=(budget?.neihu??0)+(budget?.ruiguang??0);
+      const split=splitBudget(total,next);
+      $('ratio-preview').textContent=budget
+        ?'總預算 '+money(total)+' 不變：內湖 '+money(split.neihu)+'／瑞光 '+money(split.ruiguang)
+        :'尚未設定當月預算，貼上名單時會套用此比例。';
+    }catch(error){$('ratio-preview').textContent=error.message;}
+  };
+  form.elements.neihu.oninput=preview;
+  form.elements.ruiguang.oninput=preview;
+  $('back-to-settings').onclick=openSettings;
+  preview();
 }
 async function openImport(){
   show('從採購記帳複製','<p class="helper">讀取舊帳中…</p>','',null);

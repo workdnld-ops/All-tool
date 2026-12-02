@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, countRoster, decodeState, fromRoster, previewLegacy, purchaseDetails, purchaseTitle, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, mondayCount, previewLegacy, purchaseDetails, purchaseTitle, splitBudget, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
+import {swipeAxis} from '../apps/snack-ledger/entry-swipe.mjs';
 
 const row = {store:'neihu', month:'2026-12', date:'2026-12-02', amount:42000, number:3, buyer:'', note:''};
 const example = {
@@ -38,6 +39,45 @@ test('new ledger is empty; integer cents preserve 1:2 allocation, snapshots and 
   state = applyCommand(state,{type:'budget',month:'2026-12',store:'ruiguang',amount:0});
   assert.deepEqual(state.budgets['2026-12'],{count:3,rate:15000,neihu:15000,ruiguang:0});
   assert.equal(state.rate,19999);
+});
+
+test('monthly budget ratios preserve the existing total and apply to future rosters for the selected month only',()=>{
+  let state=applyCommand(null,{type:'roster',month:'2026-12',count:9});
+  state=applyCommand(state,{type:'roster',month:'2026-11',count:8});
+  const other=structuredClone(state.budgets['2026-11']);
+  state=applyCommand(state,{type:'ratio',month:'2026-12',ratio:checkRatio('1.5','1')});
+  assert.deepEqual(state.budgets['2026-12'],{count:9,rate:15000,neihu:81000,ruiguang:54000});
+  assert.deepEqual(state.budgets['2026-11'],other);
+  state=applyCommand(state,{type:'ratio',month:'2027-01',ratio:checkRatio('0','1')});
+  assert.equal(state.budgets['2027-01'],undefined);
+  assert.deepEqual(decodeState(JSON.parse(JSON.stringify(state))).ratios,state.ratios);
+  state=applyCommand(state,{type:'roster',month:'2027-01',count:9});
+  assert.deepEqual(state.budgets['2027-01'],{count:9,rate:15000,neihu:0,ruiguang:135000});
+  state=applyCommand(state,{type:'roster',month:'2026-12',count:2});
+  assert.deepEqual(state.budgets['2026-12'],{count:2,rate:15000,neihu:18000,ruiguang:12000});
+  assert.deepEqual(splitBudget(1,checkRatio('1','1')),{neihu:1,ruiguang:0});
+  assert.deepEqual(splitBudget(40001,checkRatio('3','7')),{neihu:12000,ruiguang:28001});
+  for (const [a,b] of [['0','0'],['-1','2'],['','1'],['1.001','2'],['10001','1']]) {
+    assert.throws(()=>checkRatio(a,b),/比例/);
+  }
+  assert.throws(()=>applyCommand(state,{type:'ratio',month:'2026-12',ratio:{neihu:0,ruiguang:0}}),/比例/);
+});
+
+test('weekly amounts use the actual four or five Mondays in a calendar month',()=>{
+  assert.equal(mondayCount('2026-11'),5);
+  assert.equal(mondayCount('2026-12'),4);
+  assert.equal(mondayCount('2027-01'),4);
+  assert.equal(mondayCount('2028-02'),4);
+  assert.equal(mondayCount('2028-05'),5);
+  assert.throws(()=>mondayCount('2026-13'),/月份/);
+});
+
+test('card swipe locks only after meaningful motion and favors vertical scroll for diagonal gestures',()=>{
+  assert.equal(swipeAxis(-6,1),'');
+  assert.equal(swipeAxis(-35,7),'horizontal');
+  assert.equal(swipeAxis(32,-8),'horizontal');
+  assert.equal(swipeAxis(-30,-40),'vertical');
+  assert.equal(swipeAxis(-15,14),'vertical');
 });
 
 test('expense CRUD moves dates across months, rejects stale edits and validates dates',()=>{
