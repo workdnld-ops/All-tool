@@ -12,6 +12,7 @@ const copyItems = [
   ["assets", "assets"],
   ["apps/credit-card-slip-stats", "apps/credit-card-slip-stats"],
   ["apps/purchase-accounting/dist", "apps/purchase-accounting/dist"],
+  ["apps/snack-ledger", "apps/snack-ledger"],
   ["apps/drink-calculator", "apps/drink-calculator"],
   ["apps/cleaning-schedule", "apps/cleaning-schedule"],
   ["apps/celebration-calculator", "apps/celebration-calculator"],

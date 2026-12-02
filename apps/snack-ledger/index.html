@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f6f4">
+<title>零食櫃</title>
+<link rel="stylesheet" href="./styles.css?v=1.0.0">
+</head>
+<body>
+<header class="top">
+  <div class="shell top-inner">
+    <span class="brand" data-icon="receipt"></span>
+    <h1>零食櫃</h1>
+    <span id="sync" class="sync" role="status">讀取帳本中…</span>
+    <a href="/" class="icon-button" aria-label="工具箱" title="工具箱" data-icon="toolbox"></a>
+    <button id="settings" disabled class="icon-button" title="設定" aria-label="設定" data-icon="settings"></button>
+  </div>
+</header>
+<main class="shell">
+  <section class="budget-band" aria-label="每月零食預算">
+    <div class="month-nav">
+      <button id="previous" class="icon-button" title="上一月" aria-label="上一月" data-icon="left"></button>
+      <button id="month" class="month-button" aria-haspopup="dialog"></button>
+      <button id="next" class="icon-button" title="下一月" aria-label="下一月" data-icon="right"></button>
+    </div>
+    <div class="month-meta">
+      <p id="headcount" class="meta"></p>
+      <button id="roster" disabled class="compact"><span data-icon="clipboard"></span>貼上名單</button>
+    </div>
+    <div id="budgets" class="budget-grid"></div>
+  </section>
+  <section class="ledger" aria-labelledby="ledger-title">
+    <div class="section-heading">
+      <h2 id="ledger-title">支出紀錄<span id="count" class="count"></span></h2>
+      <button id="add" disabled class="primary"><span data-icon="plus"></span>記一筆</button>
+    </div>
+    <div id="filters" class="tabs" role="group" aria-label="店別篩選">
+      <button data-filter="" aria-pressed="true">全部</button>
+      <button data-filter="neihu" aria-pressed="false">內湖</button>
+      <button data-filter="ruiguang" aria-pressed="false">瑞光</button>
+    </div>
+    <div id="entries" class="entries"></div>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <form id="form">
+    <div class="dialog-head"><h2 id="dialog-title"></h2><button type="button" id="close" class="icon-button subtle" aria-label="關閉" title="關閉" data-icon="x"></button></div>
+    <div id="dialog-body" class="dialog-body"></div>
+    <div id="dialog-actions" class="dialog-actions"></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./app.mjs?v=1.0.0"></script>
+</body>
+</html>

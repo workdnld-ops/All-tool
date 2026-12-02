@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {applyCommand, countRoster, decodeState, fromRoster, previewLegacy, validDate} from '../apps/snack-ledger/model.mjs';
+import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
+
+const row = {store:'neihu', month:'2026-12', date:'2026-12-02', amount:42000, note:'餅乾'};
+const example = {
+  tags:{n:{name:'內湖'},r:{name:'瑞光'}},
+  active:{
+    dec:{name:'2026/12月',snackBudget:{employeeCount:21,neihu:1050,ruiguang:2100},cards:{
+      first:{content:'零食：餅乾',tagId:'n',date:'12/02',amount:420},
+      missingDate:{content:'零食：飲料',tagId:'r',date:'',amount:42.5},
+      ignored:{content:'零食：贈品',tagId:'n',amount:20,status:'excluded'},
+      unassigned:{content:'零食',tagId:'unknown',amount:10},
+      invalid:{content:'零食',tagId:'n',amount:0},
+      other:{content:'文具',tagId:'n',amount:25},
+    }},
+    custom:{name:'活動',cards:{a:{content:'零食',tagId:'r',amount:50}}},
+  },
+  archived:{
+    dec:{name:'2026/12月',cards:{obsolete:{content:'零食',tagId:'r',amount:1}}},
+    nov:{name:'2026/11月',snackBudget:{employeeCount:20,perPerson:150,neihu:1000,ruiguang:2000},cards:{
+      other:{content:'零食：堅果',tagId:'r',date:'11/8',amount:99},
+    }},
+  },
+};
+
+test('new ledger is empty; integer cents preserve 1:2 allocation, snapshots and zero budgets',()=>{
+  let state = decodeState(null);
+  assert.deepEqual(state.entries,{});
+  assert.equal(state.rate,15000);
+  assert.equal(countRoster(' 甲\t乙\r\n甲\r丙\n\n'),3);
+  assert.deepEqual(fromRoster(2,20000),{count:2,rate:20000,neihu:13333,ruiguang:26667});
+  state = applyCommand(state,{type:'roster',month:'2026-12',count:3});
+  state = applyCommand(state,{type:'rate',amount:19999});
+  assert.equal(state.budgets['2026-12'].rate,15000);
+  state = applyCommand(state,{type:'budget',month:'2026-12',store:'ruiguang',amount:0});
+  assert.deepEqual(state.budgets['2026-12'],{count:3,rate:15000,neihu:15000,ruiguang:0});
+  assert.equal(state.rate,19999);
+});
+
+test('expense CRUD moves dates across months, rejects stale edits and validates dates',()=>{
+  let state = applyCommand(null,{type:'add',id:'expense-1',row});
+  const next = {...row,date:'2027-01-02',month:'2027-01',amount:200};
+  state = applyCommand(state,{type:'edit',id:'expense-1',previous:{...row,id:'expense-1'},row:next});
+  assert.deepEqual(state.entries['expense-1'],next);
+  assert.throws(()=>applyCommand(state,{type:'delete',id:'expense-1',previous:row}),/其他裝置/);
+  assert.deepEqual(applyCommand(state,{type:'delete',id:'expense-1',previous:next}).entries,{});
+  assert.equal(validDate('2026-02-29'),false);
+  assert.equal(validDate('2028-02-29'),true);
+  assert.throws(()=>applyCommand(state,{type:'add',id:'a',row:{...row,amount:-5}}));
+  assert.throws(()=>decodeState({version:8,rate:15000}),/停止寫入/);
+  assert.deepEqual(decodeState({version:1,rate:15000}).entries,{});
+});
+
+test('old active and archived accounts are previewed without mutation or counting excluded cards',()=>{
+  const before = structuredClone(example);
+  const {months,skipped} = previewLegacy(example);
+  assert.deepEqual(example,before);
+  assert.deepEqual(skipped,{excluded:1,store:1,month:1,amount:1});
+  assert.deepEqual(months.map(item=>[item.month,item.entries.length]),[['2026-12',2],['2026-11',1]]);
+  assert.deepEqual(months[0].budget,{count:21,neihu:105000,ruiguang:210000});
+  assert.deepEqual(months[0].entries[1].row,{store:'ruiguang',month:'2026-12',date:'',amount:4250,note:'零食：飲料'});
+  assert.equal(months[1].entries[0].row.date,'2026-11-08');
+  const conflict = previewLegacy({...example,active:{...example.active,extra:{name:'2026/11月',snackBudget:{neihu:10,ruiguang:20}}}});
+  assert.equal(conflict.months[1].conflict,true);
+  assert.equal(conflict.months[1].budget,null);
+});
+
+test('explicit import is idempotent, retains manual budgets and never restores deleted copies',()=>{
+  const {months} = previewLegacy(example);
+  const target = applyCommand(null,{type:'budget',month:'2026-12',store:'neihu',amount:50000});
+  const command = {type:'import',months};
+  let state = applyCommand(target,command);
+  assert.equal(Object.keys(state.entries).length,3);
+  assert.deepEqual(state.budgets['2026-12'],{neihu:50000});
+  assert.equal(state.budgets['2026-11'].rate,15000);
+  assert.deepEqual(applyCommand(state,command),state);
+  const id = months[0].entries[0].id;
+  state = applyCommand(state,{type:'delete',id,previous:state.entries[id]});
+  assert.deepEqual(applyCommand(state,command),state);
+});
+
+test('Firebase adapter never requests old data before preview and can write only the isolated ledger path',async()=>{
+  const reads=[], writes=[], listeners = new Map(), db = {};
+  let raw = null;
+  const dataByPath = {
+    'users/single-user/lists':example.active,
+    'users/single-user/archivedLists':example.archived,
+    'users/single-user/tags':example.tags,
+  };
+  const snapshot = value => ({val:()=>structuredClone(value)});
+  const repo = createRepository({
+    ref:(instance,path)=>{assert.equal(instance,db);return path;},
+    onValue:(path,callback)=>listeners.set(path,callback),
+    get:async path=>{reads.push(path);return snapshot(dataByPath[path]);},
+    runTransaction:async (path,update)=>{
+      writes.push(path);
+      const next=update(raw);
+      if(next===undefined)return {committed:false};
+      raw=next;
+      listeners.get(path)(snapshot(raw));
+      return {committed:true};
+    },
+  },db);
+  let latest;
+  repo.start(value=>{latest=value;},()=>{});
+  await assert.rejects(repo.commit({type:'add',id:'id1',row}),/尚未連上/);
+  listeners.get('.info/connected')(snapshot(true));
+  listeners.get(CLOUD_PATH)(snapshot(null));
+  assert.deepEqual(reads,[]);
+  assert.deepEqual(writes,[]);
+  const {months} = await repo.preview();
+  assert.deepEqual(reads.sort(),Object.keys(dataByPath).sort());
+  assert.deepEqual(writes,[]);
+  await repo.commit({type:'import',months});
+  await repo.commit({type:'add',id:'id1',row});
+  assert.deepEqual(writes,[CLOUD_PATH,CLOUD_PATH]);
+  assert.deepEqual(latest.entries.id1,row);
+  assert.deepEqual(dataByPath['users/single-user/lists'],example.active);
+});
+
+test('toolbox and deployment both register the snack tool and leave purchase accounting present',async()=>{
+  const root=new URL('../',import.meta.url);
+  const read = name => readFile(new URL(name,root),'utf8');
+  assert.match(await read('index.html'),/data-tool-id="snack-ledger"[^>]*>[\s\S]*?<h2>零食櫃<\/h2>/);
+  assert.match(await read('index.html'),/data-tool-id="purchase-accounting"/);
+  assert.match(await read('scripts/prepare-deploy.mjs'),/\["apps\/snack-ledger", "apps\/snack-ledger"\]/);
+  assert.match(await read('sw.js'),/startsWith\("\/apps\/snack-ledger\/"\)\) return;/);
+});
