@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f6f4">
 <title>零食櫃</title>
-<link rel="stylesheet" href="./styles.css?v=1.1.0">
+<link rel="stylesheet" href="./styles.css?v=1.2.0">
 </head>
 <body>
 <header class="top">
@@ -13,7 +13,7 @@
     <span class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8"><use href="./icons.svg?v=1.1.0#cookie"/></svg></span>
     <h1>零食櫃</h1>
     <span id="sync" class="sync" role="status">讀取帳本中…</span>
-    <a href="/" class="icon-button" aria-label="工具箱" title="工具箱" data-icon="toolbox"></a>
+    <a href="/" class="toolbox-link">工具箱</a>
     <button id="settings" disabled class="icon-button" title="設定" aria-label="設定" data-icon="settings"></button>
   </div>
 </header>
@@ -21,12 +21,16 @@
   <section class="budget-band" aria-label="每月零食預算">
     <div class="month-nav">
       <button id="previous" class="icon-button" title="上一月" aria-label="上一月" data-icon="left"></button>
-      <button id="month" class="month-button" aria-haspopup="dialog"></button>
+      <div class="month-select">
+        <select id="month" aria-label="切換月份"></select>
+        <span data-icon="down"></span>
+      </div>
       <button id="next" class="icon-button" title="下一月" aria-label="下一月" data-icon="right"></button>
+      <button id="jump-current" class="compact" title="回到本月" aria-label="回到本月">本月</button>
     </div>
     <div class="month-meta">
-      <p id="headcount" class="meta"></p>
       <button id="roster" disabled class="compact"><span data-icon="clipboard"></span>貼上名單</button>
+      <p id="headcount" class="meta"></p>
     </div>
     <div id="budgets" class="budget-grid"></div>
     <dl class="buyer-totals" aria-label="當月採買金額">
@@ -55,6 +59,6 @@
   </form>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.mjs?v=1.1.0"></script>
+<script type="module" src="./app.mjs?v=1.2.0"></script>
 </body>
 </html>

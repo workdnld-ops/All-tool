@@ -2,8 +2,7 @@ import { STORES as stores, PURCHASE_NUMBERS, checkMoney, countRoster, emptyState
 import { connect } from './storage.mjs?v=1.1.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
-  toolbox:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 9v12"/>',
-  settings:'<path d="M12 8V4M12 20v-4M4 12h4m8 0h4M6.34 6.34l2.83 2.83m5.66 5.66 2.83 2.83m0-11.32-2.83 2.83m-5.66 5.66-2.83 2.83"/><circle cx="12" cy="12" r="4"/>',
+  settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
   down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
@@ -21,6 +20,7 @@ const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
 let state=emptyState();
+let displayedMonths='';
 function shift(value,by){
   const [y,m]=value.split('-').map(Number);
   const date=new Date(Date.UTC(y,m-1+by,1));
@@ -28,6 +28,18 @@ function shift(value,by){
 }
 function monthLabel(value){
   return value.slice(0,4)+' 年 '+Number(value.slice(5))+' 月';
+}
+function renderMonthPicker(){
+  const months=new Set([month,...Object.keys(state.budgets)]);
+  for(const row of Object.values(state.entries))months.add(row.month);
+  for(let offset=-12;offset<=2;offset++)months.add(shift(current,offset));
+  const options=[...months].filter(validMonth).sort((a,b)=>b.localeCompare(a)).join(',');
+  const select=$('month');
+  if(options!==displayedMonths){
+    select.replaceChildren(...options.split(',').map(value=>new Option(monthLabel(value),value)));
+    displayedMonths=options;
+  }
+  select.value=month;
 }
 function notice(message){
   $('toast').textContent=message; clearTimeout(timer);
@@ -47,7 +59,8 @@ function render(){
   const totals=summarizePurchases(entries);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
-  $('month').innerHTML=monthLabel(month)+icon('down');
+  $('jump-current').disabled=month===current;
+  renderMonthPicker();
   $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
   $('budgets').innerHTML=storeKeys.map(store=>{
     const spent=totals[store];
@@ -104,27 +117,22 @@ dialog.onclick=event=>{
 };
 $('previous').onclick=()=>setMonth(shift(month,-1));
 $('next').onclick=()=>setMonth(shift(month,1));
-$('month').onclick=()=>{
-  show('切換月份',
-    '<label>年月<input type="month" name="month" value="'+month+'" pattern="[0-9]{4}-(0[1-9]|1[0-2])" min="1900-01" max="9999-12" required></label>'+
-    '<button type="button" id="jump-current" class="month-option">回到本月<span>'+monthLabel(current)+'</span></button>',
-    actions('切換'),data=>{
-      const value=data.get('month');
-      if(!validMonth(value))throw new Error('請選擇有效的年月。');
-      setMonth(value);dialog.close();
-    });
-  $('jump-current').onclick=()=>{setMonth(current);dialog.close();};
-};
+$('month').onchange=event=>setMonth(event.target.value);
+$('jump-current').onclick=()=>setMonth(current);
+
+function choices(name,label,items,selected){
+  return '<fieldset class="choice-field"><legend>'+label+'</legend><div class="choice-list">'+
+    items.map(([value,text])=>'<label class="choice"><input type="radio" name="'+name+'" value="'+value+'" required '+
+      (value===selected?'checked':'')+'><span>'+text+'</span></label>').join('')+'</div></fieldset>';
+}
 function openEntry(row){
   const store=row?.store||storeFilter||'neihu';
   const date=row?row.date:(month===current?today:month+'-01');
   const {number,buyer}=purchaseDetails(row);
-  const numbers=PURCHASE_NUMBERS.map(value=>'<option value="'+value+'" '+(value===number?'selected':'')+'>'+value+'</option>').join('');
-  const options=storeKeys.map(key=>'<option value="'+key+'" '+(key===store?'selected':'')+'>'+stores[key]+'</option>').join('');
   show(row?'編輯支出':'記一筆',
-    '<div class="split"><label>店別<select name="store">'+options+'</select></label>'+
-    '<label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label></div>'+
-    '<div class="split"><label>零食編號<select name="number" required><option value="">選擇 1–5</option>'+numbers+'</select></label>'+
+    choices('store','店別',Object.entries(stores),store)+
+    choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number)+
+    '<div class="split entry-values"><label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label>'+
     '<label>金額（元）<input name="amount" inputmode="decimal" placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
     '<label>備註 · 採買人<input name="buyer" maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
     (row?.note?'<p class="helper legacy-note">原紀錄：'+html(row.note)+'</p>':''),
