@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, countRoster, decodeState, fromRoster, previewLegacy, validDate} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, countRoster, decodeState, fromRoster, previewLegacy, purchaseDetails, purchaseTitle, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
 
-const row = {store:'neihu', month:'2026-12', date:'2026-12-02', amount:42000, note:'餅乾'};
+const row = {store:'neihu', month:'2026-12', date:'2026-12-02', amount:42000, number:3, buyer:'', note:''};
 const example = {
   tags:{n:{name:'內湖'},r:{name:'瑞光'}},
   active:{
@@ -52,6 +52,35 @@ test('expense CRUD moves dates across months, rejects stale edits and validates 
   assert.throws(()=>applyCommand(state,{type:'add',id:'a',row:{...row,amount:-5}}));
   assert.throws(()=>decodeState({version:8,rate:15000}),/停止寫入/);
   assert.deepEqual(decodeState({version:1,rate:15000}).entries,{});
+});
+
+test('purchase titles append only the chosen number and trimmed buyer; monthly totals group buyers in two buckets',()=>{
+  const self = {...row, buyer:'   ', amount:34400};
+  const other = {...row,store:'ruiguang',number:5,buyer:' Jacob ',amount:7300};
+  const another = {...row,store:'ruiguang',number:1,buyer:'Oscar',amount:100};
+  assert.equal(purchaseTitle(self),'零食3️⃣');
+  assert.equal(purchaseTitle(other),'零食5️⃣Jacob');
+  assert.deepEqual(summarizePurchases([self,other,another]),{neihu:34400,ruiguang:7400,self:34400,others:7400});
+  for (const number of [undefined,0,6,1.5,'3']) {
+    assert.throws(()=>applyCommand(null,{type:'add',id:'a',row:{...row,number}}),/編號/);
+  }
+  assert.equal(applyCommand(null,{type:'add',id:'a',row:other}).entries.a.buyer,'Jacob');
+});
+
+test('legacy standardized purchases retain number and buyer without treating old product text as a name',()=>{
+  const original = {store:'neihu',month:'2026-12',date:'',amount:4250,note:'零食3️⃣Jacob'};
+  assert.deepEqual(purchaseDetails(original),{number:3,buyer:'Jacob'});
+  assert.equal(purchaseTitle({...original,note:'零食2️⃣'}),'零食2️⃣');
+  for (const note of ['零食：茶包','餅乾','零食1️⃣2️⃣','']) {
+    assert.deepEqual(purchaseDetails({...original,note}),{number:null,buyer:''});
+  }
+  const state = decodeState({version:1,rate:15000,entries:{a:original}});
+  const next = applyCommand(state,{type:'edit',id:'a',previous:original,row:{...original,number:4,buyer:''}});
+  assert.equal(next.entries.a.note,original.note);
+  assert.equal(next.entries.a.date,'');
+  assert.equal(purchaseTitle(next.entries.a),'零食4️⃣');
+  assert.deepEqual(summarizePurchases(Object.values(next.entries)),{neihu:4250,ruiguang:0,self:4250,others:0});
+  assert.throws(()=>applyCommand(next,{type:'edit',id:'a',previous:{...next.entries.a,buyer:'old'},row}),/其他裝置/);
 });
 
 test('old active and archived accounts are previewed without mutation or counting excluded cards',()=>{
@@ -125,6 +154,7 @@ test('toolbox and deployment both register the snack tool and leave purchase acc
   const root=new URL('../',import.meta.url);
   const read = name => readFile(new URL(name,root),'utf8');
   assert.match(await read('index.html'),/data-tool-id="snack-ledger"[^>]*>[\s\S]*?<h2>零食櫃<\/h2>/);
+  assert.match(await read('index.html'),/snack-ledger\/icons\.svg\?v=1\.1\.0#cookie/);
   assert.match(await read('index.html'),/data-tool-id="purchase-accounting"/);
   assert.match(await read('scripts/prepare-deploy.mjs'),/\["apps\/snack-ledger", "apps\/snack-ledger"\]/);
   assert.match(await read('sw.js'),/startsWith\("\/apps\/snack-ledger\/"\)\) return;/);

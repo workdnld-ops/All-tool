@@ -1,8 +1,7 @@
-import { STORES as stores, checkMoney, countRoster, emptyState, fromRoster, validDate, validMonth } from './model.mjs?v=1.0.0';
-import { connect } from './storage.mjs?v=1.0.0';
+import { STORES as stores, PURCHASE_NUMBERS, checkMoney, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.1.0';
+import { connect } from './storage.mjs?v=1.1.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
-  receipt:'<path d="M4 3v18l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V3l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 9h8M8 13h8m-8 4h4"/>',
   toolbox:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 9v12"/>',
   settings:'<path d="M12 8V4M12 20v-4M4 12h4m8 0h4M6.34 6.34l2.83 2.83m5.66 5.66 2.83 2.83m0-11.32-2.83 2.83m-5.66 5.66-2.83 2.83"/><circle cx="12" cy="12" r="4"/>',
   left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
@@ -45,23 +44,25 @@ function render(){
   const budget=state.budgets[month];
   const entries=Object.entries(state.entries).filter(([,row])=>row.month===month).map(([id,row])=>({...row,id})).sort((a,b)=>b.date.localeCompare(a.date));
   const filtered=entries.filter(row=>!storeFilter||row.store===storeFilter);
+  const totals=summarizePurchases(entries);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
   $('month').innerHTML=monthLabel(month)+icon('down');
   $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
   $('budgets').innerHTML=storeKeys.map(store=>{
-    const spent=entries.reduce((sum,row)=>row.store===store?sum+row.amount:sum,0);
+    const spent=totals[store];
     const limit=budget?.[store];
-    const remaining=limit===undefined?null:limit-spent;
-    return '<div class="budget" data-store="'+store+'"><div class="budget-title">'+stores[store]+'</div>'+
-      '<button '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget-edit subtle" title="編輯'+stores[store]+'預算" aria-label="編輯'+stores[store]+'預算">'+icon('edit')+'</button>'+
-      '<div class="remaining-label">剩餘</div><div class="remaining '+(remaining===null?'unset':remaining<0?'danger':'')+'">'+(remaining===null?'未設定':money(remaining))+
-      '</div><hr><dl><div><dt>已花</dt><dd>'+money(spent)+'</dd></div><div><dt>預算</dt><dd>'+(limit===undefined?'未設定':money(limit))+'</dd></div></dl></div>';
+    const spentText=money(spent), limitText=limit===undefined?'未設定':money(limit);
+    return '<button type="button" '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget" title="編輯'+stores[store]+'預算" '+
+      'aria-label="'+stores[store]+'，已花費 '+spentText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+
+      '<span class="budget-amount '+(limit!==undefined&&spent>limit?'danger':'')+'">'+spentText+'/'+limitText+'</span>'+icon('edit')+'</button>';
   }).join('');
+  $('self-total').textContent=money(totals.self);
+  $('others-total').textContent=money(totals.others);
   $('count').textContent=filtered.length+' 筆';
   $('filters').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.filter===storeFilter)));
   $('entries').innerHTML=filtered.map(row=>'<button '+(!ready?'disabled ':'')+'class="entry" data-entry="'+html(row.id)+'"><time datetime="'+html(row.date)+'">'+(row.date?html(row.date.slice(5).replace('-','/')):'—')+
-    '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name">'+html(row.note||'零食')+
+    '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name">'+html(purchaseTitle(row))+
     '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button>'
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
   for(const id of ['settings','roster','add'])$(id).disabled=!ready;
@@ -117,23 +118,28 @@ $('month').onclick=()=>{
 function openEntry(row){
   const store=row?.store||storeFilter||'neihu';
   const date=row?row.date:(month===current?today:month+'-01');
+  const {number,buyer}=purchaseDetails(row);
+  const numbers=PURCHASE_NUMBERS.map(value=>'<option value="'+value+'" '+(value===number?'selected':'')+'>'+value+'</option>').join('');
   const options=storeKeys.map(key=>'<option value="'+key+'" '+(key===store?'selected':'')+'>'+stores[key]+'</option>').join('');
   show(row?'編輯支出':'記一筆',
     '<div class="split"><label>店別<select name="store">'+options+'</select></label>'+
-    '<label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" required></label></div>'+
-    '<label>金額（元）<input name="amount" inputmode="decimal" placeholder="0" value="'+(row?row.amount/100:'')+'" required></label>'+
-    '<label>品名／備註<input name="note" maxlength="100" placeholder="選填" value="'+html(row?.note??'')+'"></label>',
+    '<label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label></div>'+
+    '<div class="split"><label>零食編號<select name="number" required><option value="">選擇 1–5</option>'+numbers+'</select></label>'+
+    '<label>金額（元）<input name="amount" inputmode="decimal" placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
+    '<label>備註 · 採買人<input name="buyer" maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
+    (row?.note?'<p class="helper legacy-note">原紀錄：'+html(row.note)+'</p>':''),
     (row?'<button class="danger" type="button" id="delete-entry">'+icon('trash')+'刪除</button>':'')+actions('儲存'),async data=>{
       const amount=checkMoney(data.get('amount'),false);
       const date=data.get('date');
-      if(!validDate(date))throw new Error('請填寫有效日期。');
-      const entry={date,month:date.slice(0,7),amount,store:data.get('store'),note:data.get('note').trim()};
+      if(!(date===''&&row?.date==='')&&!validDate(date))throw new Error('請填寫有效日期。');
+      const entry={date,month:date?date.slice(0,7):row.month,amount,store:data.get('store'),
+        number:Number(data.get('number')),buyer:data.get('buyer').trim()};
       await repository.commit({type:row?'edit':'add',id:row?.id??crypto.randomUUID(),row:entry,previous:row});
       month=entry.month;
       if(storeFilter&&storeFilter!==entry.store)storeFilter=entry.store;
       finish(row?'已更新支出':'已新增支出');
     });
-  if(row)$('delete-entry').onclick=()=>show('刪除這筆支出？','<p>'+html(row.note||'零食')+' · '+money(row.amount)+'</p>',
+  if(row)$('delete-entry').onclick=()=>show('刪除這筆支出？','<p>'+html(purchaseTitle(row))+' · '+money(row.amount)+'</p>',
     '<button type="button" id="back-to-entry">返回</button><button type="submit" class="danger">確認刪除</button>',async ()=>{
       await repository.commit({type:'delete',id:row.id,previous:row});finish('已刪除支出');
     });

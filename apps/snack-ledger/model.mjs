@@ -1,5 +1,7 @@
 export const STORES = {neihu:'內湖', ruiguang:'瑞光'};
 export const DEFAULT_RATE = 15000;
+export const PURCHASE_NUMBERS = [1,2,3,4,5];
+const validNumber = number => PURCHASE_NUMBERS.includes(number);
 const INPUT_LIMIT = 100000000;
 const storeValid = key => Object.hasOwn(STORES,key);
 const cents = value => Number.isSafeInteger(value) && value >= 0;
@@ -39,9 +41,31 @@ const storeKeys = budget => Object.keys(STORES).filter(key=>budget[key] !== unde
 function validEntry(row) {
   return object(row) && storeValid(row.store) && validMonth(row.month) &&
     (row.date === '' || (validDate(row.date) && row.date.startsWith(row.month))) &&
-    cents(row.amount) && row.amount > 0 && typeof row.note === 'string';
+    cents(row.amount) && row.amount > 0 && typeof row.note === 'string' &&
+    ((row.number === undefined && row.buyer === undefined) ||
+      (validNumber(row.number) && typeof row.buyer === 'string' && row.buyer.length <= 100));
 }
-const sameEntry = (a,b) => !!b && ['store','month','date','amount','note'].every(key=>a[key] === b[key]);
+const sameEntry = (a,b) => !!b && ['store','month','date','amount','note','number','buyer'].every(key=>a[key] === b[key]);
+
+export function purchaseDetails(row) {
+  if (validNumber(row?.number)) return {number:row.number,buyer:row.buyer.trim()};
+  // Only recover a single numbered purchase from the original naming format.
+  const match = row?.note.trim().match(/^零食\s*([1-5])\uFE0F?\u20E3\s*(.*)$/u);
+  if (match && !/\u20E3/u.test(match[2])) return {number:Number(match[1]),buyer:match[2].trim()};
+  return {number:null,buyer:''};
+}
+export function purchaseTitle(row) {
+  const {number,buyer} = purchaseDetails(row);
+  return '零食'+(number===null?'':number+'\uFE0F\u20E3')+buyer;
+}
+export function summarizePurchases(entries) {
+  const totals = {neihu:0,ruiguang:0,self:0,others:0};
+  for (const row of entries) {
+    totals[row.store]+=row.amount;
+    totals[purchaseDetails(row).buyer?'others':'self']+=row.amount;
+  }
+  return totals;
+}
 export function decodeState(raw) {
   if (raw === null) return emptyState();
   const fail = () => { throw new Error('零食櫃資料格式不正確，已停止寫入。'); };
@@ -63,10 +87,12 @@ export function applyCommand(raw, command) {
     }
     if (command.type === 'delete') delete state.entries[command.id];
     else {
-      if (!validEntry(command.row) || !validDate(command.row.date) || command.row.amount > INPUT_LIMIT || command.row.note.length > 100) {
-        throw new Error('請確認店別、日期、金額與備註。');
+      const row = command.row && {...command.row,note:existing?.note ?? ''};
+      const keepsUnknownDate = row?.date === '' && existing?.date === '' && row.month === existing.month;
+      if (!validEntry(row) || !validNumber(row.number) || (!keepsUnknownDate && !validDate(row.date)) || row.amount > INPUT_LIMIT) {
+        throw new Error('請確認店別、日期、金額、編號與採買人。');
       }
-      state.entries[command.id] = command.row;
+      state.entries[command.id] = {...row,buyer:row.buyer.trim()};
     }
   } else if (command.type === 'rate') {
     if (!cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('每人預算格式不正確。');

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f6f4">
 <title>零食櫃</title>
-<link rel="stylesheet" href="./styles.css?v=1.0.0">
+<link rel="stylesheet" href="./styles.css?v=1.1.0">
 </head>
 <body>
 <header class="top">
   <div class="shell top-inner">
-    <span class="brand" data-icon="receipt"></span>
+    <span class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8"><use href="./icons.svg?v=1.1.0#cookie"/></svg></span>
     <h1>零食櫃</h1>
     <span id="sync" class="sync" role="status">讀取帳本中…</span>
     <a href="/" class="icon-button" aria-label="工具箱" title="工具箱" data-icon="toolbox"></a>
@@ -29,6 +29,10 @@
       <button id="roster" disabled class="compact"><span data-icon="clipboard"></span>貼上名單</button>
     </div>
     <div id="budgets" class="budget-grid"></div>
+    <dl class="buyer-totals" aria-label="當月採買金額">
+      <div><dt>我買</dt><dd id="self-total"></dd></div>
+      <div><dt>其他人買</dt><dd id="others-total"></dd></div>
+    </dl>
   </section>
   <section class="ledger" aria-labelledby="ledger-title">
     <div class="section-heading">
@@ -51,6 +55,6 @@
   </form>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.mjs?v=1.0.0"></script>
+<script type="module" src="./app.mjs?v=1.1.0"></script>
 </body>
 </html>
