@@ -119,6 +119,11 @@ form.onsubmit=async event=>{
   catch(error){showError(error.message);}
   finally{blockDialog(false);}
 };
+for(const type of ['focusin','click']){
+  form.addEventListener(type,event=>{
+    if(event.target.matches('input[data-select-on-tap]'))event.target.select();
+  });
+}
 $('close').onclick=()=>dialog.close();
 dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 dialog.onclick=event=>{
@@ -142,8 +147,8 @@ function openEntry(row){
     choices('store','店別',Object.entries(stores),store)+
     choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number)+
     '<div class="split entry-values"><label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label>'+
-    '<label>金額（元）<input name="amount" inputmode="decimal" placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
-    '<label>備註 · 採買人<input name="buyer" maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
+    '<label>金額（元）<input name="amount" inputmode="decimal" data-select-on-tap placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
+    '<label>備註 · 採買人<input name="buyer" data-select-on-tap maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
     (row?.note?'<p class="helper legacy-note">原紀錄：'+html(row.note)+'</p>':''),
     (row?'<button class="danger" type="button" id="delete-entry">'+icon('trash')+'刪除</button>':'')+actions('儲存'),async data=>{
       const amount=checkMoney(data.get('amount'),false);

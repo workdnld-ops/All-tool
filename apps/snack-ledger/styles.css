@@ -88,6 +88,10 @@
   input,select,textarea{border:1px solid #b4c3b9;border-radius:7px;background:#fff;min-width:0;width:100%;min-height:43px;padding:8px;font-size:16px}
   textarea{resize:vertical}
   .split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .entry-values{grid-template-columns:minmax(0,1fr) 5.5rem}
+  .entry-values input[type="date"]{display:block;appearance:none;-webkit-appearance:none;max-width:100%}
+  .entry-values input[type="date"]::-webkit-date-and-time-value{min-width:0;margin:0;text-align:left}
+  .entry-values input[name="amount"]{text-align:right;font-variant-numeric:tabular-nums}
   .choice-field{min-width:0;margin:0;padding:0;border:0}
   .choice-field legend{font-size:14px;font-weight:650;margin-bottom:5px}
   .choice-list{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
@@ -109,4 +113,5 @@
   #toast:empty{display:none}
   @media(prefers-reduced-motion:reduce){.entry{transition:none}}
   @media(max-width:520px){.budget-grid{grid-template-columns:1fr;gap:4px}}
-  @media(max-width:380px){.shell{width:calc(100% - 20px)}.entry{padding-inline:8px;gap:5px}.top-inner{gap:7px}.entry-values{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}}
+  @media(max-width:380px){.shell{width:calc(100% - 20px)}.entry{padding-inline:8px;gap:5px}.top-inner{gap:7px}}
+  @media(max-width:310px){.entry-values{grid-template-columns:minmax(0,1fr)}.entry-values label:last-child{max-width:5.5rem}}
