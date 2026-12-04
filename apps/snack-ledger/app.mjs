@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, remainingBudgetWeeks, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.3.2';
-import { connect } from './storage.mjs?v=1.3.2';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, remainingBudgetWeeks, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.3.3';
+import { connect } from './storage.mjs?v=1.3.3';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
@@ -72,6 +72,9 @@ function render(){
   const entries=Object.entries(state.entries).filter(([,row])=>row.month===month).map(([id,row])=>({...row,id})).sort((a,b)=>b.date.localeCompare(a.date));
   const filtered=entries.filter(row=>!storeFilter||row.store===storeFilter);
   const totals=summarizePurchases(entries);
+  const balances=Object.fromEntries(storeKeys.map(store=>[store,budget?.[store]===undefined?undefined:budget[store]-totals[store]]));
+  const displayedLimits=roundBudgetDisplay(budget?.neihu,budget?.ruiguang);
+  const displayedBalances=roundBudgetDisplay(balances.neihu,balances.ruiguang);
   const weeks=remainingBudgetWeeks(month,today);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
@@ -80,19 +83,18 @@ function render(){
   $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
   $('budget-weeks').textContent=weeks?(month===current?'剩 ':'')+weeks+' 週':'月份已結束';
   $('budgets').innerHTML=storeKeys.map(store=>{
-    const spent=totals[store];
-    const limit=budget?.[store];
-    const remaining=limit===undefined?null:limit-spent;
-    const weekly=remaining===null?null:weeklyAllowance(remaining,weeks);
-    const remainingText=remaining===null?'—':money(remaining);
+    const remaining=balances[store];
+    const weekly=remaining===undefined?null:weeklyAllowance(remaining,weeks);
+    const remainingText=remaining===undefined?'—':money(displayedBalances[store]);
     const weeklyText=weekly===null?'—':money(weekly)+'（週）';
-    const limitText=limit===undefined?'未設定':money(limit);
+    const limitText=displayedLimits[store]===undefined?'未設定':money(displayedLimits[store]);
     return '<button type="button" '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget" title="編輯'+stores[store]+'預算" '+
       'aria-label="'+stores[store]+'，剩餘 '+remainingText+'，每週 '+weeklyText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+
-      '<span class="budget-amount"><span class="'+(limit!==undefined&&spent>limit?'danger':'')+'">'+remainingText+'</span>/'+weeklyText+'/'+limitText+'</span>'+icon('edit')+'</button>';
+      '<span class="budget-amount"><span class="'+(remaining<0?'danger':'')+'">'+remainingText+'</span>/'+weeklyText+'/'+limitText+'</span>'+icon('edit')+'</button>';
   }).join('');
   $('self-total').textContent=money(totals.self);
   $('others-total').textContent=money(totals.others);
+  $('spending-total').textContent=money(totals.self+totals.others);
   $('count').textContent=filtered.length+' 筆';
   $('filters').querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.filter===storeFilter)));
   entrySwipe.reset();

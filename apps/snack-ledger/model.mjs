@@ -30,6 +30,14 @@ export function weeklyAllowance(remaining,weeks) {
   const wholeDollars = Math.round(Math.abs(remaining)/(weeks*100));
   return wholeDollars*(remaining<0?-100:100)||0;
 }
+const roundToDollar = amount => (Math.round(Math.abs(amount)/100)*Math.sign(amount)*100)||0;
+export function roundBudgetDisplay(neihu,ruiguang) {
+  const first = neihu===undefined?undefined:roundToDollar(neihu);
+  // Keep the displayed shares equal to the combined amount rounded to dollars.
+  const second = ruiguang===undefined?undefined:
+    first===undefined?roundToDollar(ruiguang):roundToDollar(neihu+ruiguang)-first;
+  return {neihu:first,ruiguang:second};
+}
 const RATIO_ERROR = '比例請填 0 至 10,000，最多兩位小數，兩店不能同時為 0。';
 function validRatio(ratio) {
   return object(ratio) && ['neihu','ruiguang'].every(key=>cents(ratio[key]) && ratio[key]<=1000000) &&

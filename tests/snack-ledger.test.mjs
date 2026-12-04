@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, previewLegacy, purchaseDetails, purchaseTitle, remainingBudgetWeeks, splitBudget, summarizePurchases, validDate, weeklyAllowance} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, previewLegacy, purchaseDetails, purchaseTitle, remainingBudgetWeeks, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, weeklyAllowance} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
 import {swipeAxis} from '../apps/snack-ledger/entry-swipe.mjs';
 
@@ -96,6 +96,16 @@ test('weekly budget rounds remaining money across remaining seven-day periods in
   assert.equal(weeklyAllowance(-50,3),0);
   assert.equal(weeklyAllowance(100000,0),null);
   assert.throws(()=>remainingBudgetWeeks('2026-13','2026-12-15'),/月份/);
+});
+
+test('already-saved fractional budgets and balances display as whole dollars without changing their combined amount',()=>{
+  const budget={neihu:177273,ruiguang:212727};
+  assert.deepEqual(roundBudgetDisplay(budget.neihu,budget.ruiguang),{neihu:177300,ruiguang:212700});
+  assert.deepEqual(roundBudgetDisplay(budget.neihu-29400,budget.ruiguang),{neihu:147900,ruiguang:212700});
+  assert.equal(budget.neihu,177273);
+  assert.deepEqual(roundBudgetDisplay(5050,5050),{neihu:5100,ruiguang:5000});
+  assert.deepEqual(roundBudgetDisplay(undefined,-5050),{neihu:undefined,ruiguang:-5100});
+  assert.deepEqual(roundBudgetDisplay(-45,545),{neihu:0,ruiguang:500});
 });
 
 test('card swipe locks only after meaningful motion and favors vertical scroll for diagonal gestures',()=>{
