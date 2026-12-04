@@ -7,7 +7,6 @@ const paths={
   left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
   down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
-  copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   x:'<path d="m18 6-12 12M6 6l12 12"/>',trash:'<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/>'
 };
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -83,11 +82,17 @@ function render(){
   $('next').disabled=month==='9999-12';
   $('jump-current').disabled=month===current;
   renderMonthPicker();
-  const originalCount=budget?.count>0?(roster?'原 ':'')+budget.count+' 人':'';
-  const groups=roster?Object.entries(ROSTER_GROUPS).map(([key,label])=>label+' '+(roster[key]===undefined?'待填':roster[key]+' 人')).join(' · '):'';
-  $('headcount').textContent=[
-    count===null?originalCount:'總 '+count+' 人',groups,budget?.rate===undefined?'':'每人 '+money(budget.rate),
-  ].filter(Boolean).join(' · ') || '未貼上同仁名單';
+  const shownCount=count??(budget?.count>0?budget.count:null);
+  $('headcount').textContent='總 '+(shownCount??'—')+' 人';
+  $('headcount').title=count!==null?'當月總人數':shownCount===null?'尚未填齊兩類人數':'原總人數，填齊兩類後更新';
+  document.querySelectorAll('[data-roster-group]').forEach(button=>{
+    const group=button.dataset.rosterGroup;
+    const saved=roster?.[group];
+    button.dataset.rosterStatus=saved===undefined?'missing':'filled';
+    const status=ROSTER_GROUPS[group]+'：'+(saved===undefined?'尚未填寫':saved+' 人');
+    button.title=status;
+    button.setAttribute('aria-label',status);
+  });
   $('copy-roster').disabled=count===null;
   $('copy-roster').title=count===null?'填好正職與兼職後可複製':'複製當月人數';
   $('budget-weeks').textContent=weeks?(month===current?'剩 ':'')+weeks+' 週':'月份已結束';

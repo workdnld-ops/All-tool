@@ -32,13 +32,14 @@
   .month-select span{position:absolute;inset:0 8px 0 auto;display:grid;place-items:center;pointer-events:none}
   .month-select svg{width:15px;height:15px}
   #jump-current{min-height:40px;white-space:nowrap}
-  .month-meta{margin-bottom:10px;flex-wrap:wrap}
-  .roster-tools,.roster-stats{display:flex;align-items:center;gap:6px;min-width:0}
-  .roster-tools{flex-wrap:wrap}
-  .roster-tools button{white-space:nowrap}
-  .roster-stats .icon-button{width:34px;flex:none}
+  .month-meta{margin-bottom:10px;gap:6px;flex-wrap:nowrap}
+  .month-meta button{flex:none;min-width:44px;min-height:40px;padding:5px 8px;white-space:nowrap}
+  [data-roster-status="missing"]{background:#fceaea;border-color:#eccbcb;color:#842d37}
+  [data-roster-status="missing"]:hover{background:#f8dddd}
+  [data-roster-status="filled"]{background:var(--green);border-color:#c8e0d0;color:var(--n-ink)}
+  [data-roster-status="filled"]:hover{background:#dceee1}
   #copy-payroll{color:var(--accent)}
-  .meta{min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .meta{min-width:0;margin-inline-start:2px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
   .compact{font-size:13px;min-height:36px}
   .budget-caption{display:flex;justify-content:space-between;gap:6px;margin:0 2px 4px;color:var(--muted);font-size:12px}
   .budget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
