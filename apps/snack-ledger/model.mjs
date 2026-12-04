@@ -2,6 +2,7 @@ export const STORES = {neihu:'內湖', ruiguang:'瑞光'};
 export const DEFAULT_RATE = 15000;
 export const DEFAULT_RATIO = Object.freeze({neihu:100,ruiguang:200});
 export const PURCHASE_NUMBERS = [1,2,3,4,5];
+export const ROSTER_GROUPS = Object.freeze({fullTime:'正職',partTime:'兼職'});
 const validNumber = number => PURCHASE_NUMBERS.includes(number);
 const INPUT_LIMIT = 100000000;
 const storeValid = key => Object.hasOwn(STORES,key);
@@ -16,6 +17,24 @@ export function validDate(value) {
 }
 export const countRoster = text => new Set(String(text).split(/[\t\r\n]+/).map(name=>name.trim()).filter(Boolean)).size;
 
+export function rosterTotal(roster) {
+  return roster && cents(roster.fullTime) && cents(roster.partTime)?roster.fullTime+roster.partTime:null;
+}
+export function rosterCopyText(roster) {
+  const total = rosterTotal(roster);
+  if (total===null) return '';
+  return '總人數：'+total+'人\n正職：'+roster.fullTime+'人\n兼職：'+roster.partTime+'人';
+}
+export function payrollCopyText({account,holder}) {
+  if (typeof account!=='string' || !/^\d{1,30}$/.test(account) ||
+    typeof holder!=='string' || !holder.trim() || holder.length>60 || /[\r\n]/.test(holder)) return '';
+  return '1.合庫銀行\n2.006\n3.新店分行\n4.0084\n5.'+account+'\n6.'+holder.trim();
+}
+function validRoster(roster) {
+  return object(roster) && Object.keys(roster).length>0 &&
+    Object.entries(roster).every(([key,value])=>Object.hasOwn(ROSTER_GROUPS,key)&&cents(value)) &&
+    (rosterTotal(roster)===null || cents(rosterTotal(roster)));
+}
 export function remainingBudgetWeeks(month,today) {
   if (!validMonth(month) || !validDate(today)) throw new Error('月份或日期不正確。');
   const currentMonth = today.slice(0,7);
@@ -63,7 +82,7 @@ export function splitBudget(total,ratio=DEFAULT_RATIO) {
   return {neihu,ruiguang:total-neihu};
 }
 export function fromRoster(count, rate, ratio=DEFAULT_RATIO) {
-  if (!Number.isSafeInteger(count) || count < 1 || !cents(rate) || rate > INPUT_LIMIT || !cents(count * rate)) {
+  if (!cents(count) || !cents(rate) || rate > INPUT_LIMIT || !cents(count * rate)) {
     throw new Error('請確認名單人數及每人預算。');
   }
   return {count,rate,...splitBudget(count*rate,ratio)};
@@ -76,7 +95,7 @@ export function checkMoney(input, allowZero = true) {
   }
   return amount;
 }
-export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, ratios:{}, copied:{}});
+export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, ratios:{}, rosters:{}, copied:{}});
 const optionalCents = value => value === undefined || cents(value);
 function validBudget(budget) {
   return object(budget) && ['neihu','ruiguang','count','rate'].every(key=>optionalCents(budget[key])) &&
@@ -115,13 +134,14 @@ export function decodeState(raw) {
   if (raw === null) return emptyState();
   const fail = () => { throw new Error('零食櫃資料格式不正確，已停止寫入。'); };
   if (!object(raw) || raw.version !== 1 || !cents(raw.rate) || raw.rate > INPUT_LIMIT) return fail();
-  const {entries = {}, budgets = {}, ratios = {}, copied = {}} = raw;
-  if (!object(entries) || !object(budgets) || !object(ratios) || !object(copied) ||
+  const {entries = {}, budgets = {}, ratios = {}, rosters = {}, copied = {}} = raw;
+  if (!object(entries) || !object(budgets) || !object(ratios) || !object(rosters) || !object(copied) ||
     !Object.entries(entries).every(([id,row])=>idValid(id)&&validEntry(row)) ||
     !Object.entries(budgets).every(([month,budget])=>validMonth(month)&&validBudget(budget)) ||
     !Object.entries(ratios).every(([month,ratio])=>validMonth(month)&&validRatio(ratio)) ||
+    !Object.entries(rosters).every(([month,roster])=>validMonth(month)&&validRoster(roster)) ||
     !Object.entries(copied).every(([id,value])=>idValid(id)&&value===true)) return fail();
-  return {...raw,entries,budgets,ratios,copied};
+  return {...raw,entries,budgets,ratios,rosters,copied};
 }
 export function applyCommand(raw, command) {
   const state = structuredClone(decodeState(raw));
@@ -143,9 +163,17 @@ export function applyCommand(raw, command) {
   } else if (command.type === 'rate') {
     if (!cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('每人預算格式不正確。');
     state.rate = command.amount;
-  } else if (['budget','roster','ratio'].includes(command.type)) {
+  } else if (['budget','roster','rosterGroup','ratio'].includes(command.type)) {
     if (!validMonth(command.month)) throw new Error('月份不正確。');
     if (command.type === 'roster') state.budgets[command.month] = fromRoster(command.count,state.rate,state.ratios[command.month]);
+    else if (command.type === 'rosterGroup') {
+      if (!Object.hasOwn(ROSTER_GROUPS,command.group) || !cents(command.count)) throw new Error('名單類別或人數不正確。');
+      const roster = {...state.rosters[command.month],[command.group]:command.count};
+      if (!validRoster(roster)) throw new Error('名單人數不正確。');
+      const total = rosterTotal(roster);
+      if (total!==null) state.budgets[command.month] = fromRoster(total,state.rate,state.ratios[command.month]);
+      state.rosters[command.month] = roster;
+    }
     else if (command.type === 'ratio') {
       if (!validRatio(command.ratio)) throw new Error(RATIO_ERROR);
       const budget = state.budgets[command.month];

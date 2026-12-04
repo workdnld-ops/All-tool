@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, previewLegacy, purchaseDetails, purchaseTitle, remainingBudgetWeeks, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, weeklyAllowance} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, payrollCopyText, previewLegacy, purchaseDetails, purchaseTitle, remainingBudgetWeeks, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, weeklyAllowance} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
 import {swipeAxis} from '../apps/snack-ledger/entry-swipe.mjs';
 
@@ -61,6 +61,38 @@ test('monthly budget ratios preserve the existing total and apply to future rost
     assert.throws(()=>checkRatio(a,b),/比例/);
   }
   assert.throws(()=>applyCommand(state,{type:'ratio',month:'2026-12',ratio:{neihu:0,ruiguang:0}}),/比例/);
+});
+
+test('independent staff groups preserve legacy budgets until complete and copy only the selected month counts',()=>{
+  const month='2026-12';
+  let state=applyCommand(null,{type:'roster',month,count:26});
+  state=applyCommand(state,{type:'ratio',month,ratio:checkRatio('1','1')});
+  const original=structuredClone(state.budgets[month]);
+  const group=(month,group,count)=>({type:'rosterGroup',month,group,count});
+  state=applyCommand(state,group(month,'fullTime',10));
+  assert.deepEqual(state.budgets[month],original);
+  assert.equal(rosterTotal(state.rosters[month]),null);
+  assert.equal(rosterCopyText(state.rosters[month]),'');
+  state=applyCommand(state,group(month,'partTime',15));
+  assert.deepEqual(state.budgets[month],{count:25,rate:15000,neihu:187500,ruiguang:187500});
+  assert.equal(rosterCopyText(state.rosters[month]),'總人數：25人\n正職：10人\n兼職：15人');
+  state=applyCommand(state,group(month,'fullTime',11));
+  assert.equal(rosterCopyText(state.rosters[month]),'總人數：26人\n正職：11人\n兼職：15人');
+  state=applyCommand(state,group('2027-01','partTime',0));
+  assert.equal(state.budgets['2027-01'],undefined);
+  state=applyCommand(state,group('2027-01','fullTime',0));
+  assert.equal(rosterCopyText(state.rosters['2027-01']),'總人數：0人\n正職：0人\n兼職：0人');
+  assert.deepEqual(state.budgets['2027-01'],{count:0,rate:15000,neihu:0,ruiguang:0});
+  assert.equal(state.budgets[month].count,26);
+  assert.deepEqual(decodeState(JSON.parse(JSON.stringify(state))).rosters,state.rosters);
+  assert.throws(()=>applyCommand(state,group(month,'other',20)),/名單/);
+});
+
+test('payroll copy produces six numbered lines and does not convert account digits into a number',()=>{
+  assert.equal(payrollCopyText({account:'0000123456789',holder:'測試戶名'}),
+    '1.合庫銀行\n2.006\n3.新店分行\n4.0084\n5.0000123456789\n6.測試戶名');
+  assert.equal(payrollCopyText({account:123456789,holder:'測試戶名'}),'');
+  assert.equal(payrollCopyText({account:'1234',holder:' '}),'');
 });
 
 test('whole-dollar allocation rounds one store and preserves the exact total including any cents',()=>{

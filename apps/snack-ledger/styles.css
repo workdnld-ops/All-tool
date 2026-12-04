@@ -32,8 +32,12 @@
   .month-select span{position:absolute;inset:0 8px 0 auto;display:grid;place-items:center;pointer-events:none}
   .month-select svg{width:15px;height:15px}
   #jump-current{min-height:40px;white-space:nowrap}
-  .month-meta{margin-bottom:10px}
-  #roster{flex:none;white-space:nowrap}
+  .month-meta{margin-bottom:10px;flex-wrap:wrap}
+  .roster-tools,.roster-stats{display:flex;align-items:center;gap:6px;min-width:0}
+  .roster-tools{flex-wrap:wrap}
+  .roster-tools button{white-space:nowrap}
+  .roster-stats .icon-button{width:34px;flex:none}
+  #copy-payroll{color:var(--accent)}
   .meta{min-width:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   .compact{font-size:13px;min-height:36px}
   .budget-caption{display:flex;justify-content:space-between;gap:6px;margin:0 2px 4px;color:var(--muted);font-size:12px}

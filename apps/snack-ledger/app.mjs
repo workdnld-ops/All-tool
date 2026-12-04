@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, remainingBudgetWeeks, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.3.3';
-import { connect } from './storage.mjs?v=1.3.3';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseDetails, purchaseTitle, remainingBudgetWeeks, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.4.0';
+import { connect } from './storage.mjs?v=1.4.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
@@ -7,7 +7,7 @@ const paths={
   left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
   down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
-  clipboard:'<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3m1 8h6m-6 4h6"/>',
+  copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   x:'<path d="m18 6-12 12M6 6l12 12"/>',trash:'<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/>'
 };
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -19,6 +19,7 @@ const taipeiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateSty
 let today=taipeiDate.format(new Date()), current=today.slice(0,7);
 const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
+const PAYROLL_KEY='snack-ledger:payroll';
 const entrySwipe=bindEntrySwipe($('entries'));
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
 let state=emptyState();
@@ -32,7 +33,7 @@ function monthLabel(value){
   return value.slice(0,4)+' 年 '+Number(value.slice(5))+' 月';
 }
 function renderMonthPicker(){
-  const months=new Set([month,...Object.keys(state.budgets),...Object.keys(state.ratios)]);
+  const months=new Set([month,...Object.keys(state.budgets),...Object.keys(state.ratios),...Object.keys(state.rosters)]);
   for(const row of Object.values(state.entries))months.add(row.month);
   for(let offset=-12;offset<=2;offset++)months.add(shift(current,offset));
   const options=[...months].filter(validMonth).sort((a,b)=>b.localeCompare(a)).join(',');
@@ -69,6 +70,8 @@ document.addEventListener('visibilitychange',()=>{
 setInterval(refreshDate,60000);
 function render(){
   const budget=state.budgets[month];
+  const roster=state.rosters[month];
+  const count=rosterTotal(roster);
   const entries=Object.entries(state.entries).filter(([,row])=>row.month===month).map(([id,row])=>({...row,id})).sort((a,b)=>b.date.localeCompare(a.date));
   const filtered=entries.filter(row=>!storeFilter||row.store===storeFilter);
   const totals=summarizePurchases(entries);
@@ -80,7 +83,13 @@ function render(){
   $('next').disabled=month==='9999-12';
   $('jump-current').disabled=month===current;
   renderMonthPicker();
-  $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
+  const originalCount=budget?.count>0?(roster?'原 ':'')+budget.count+' 人':'';
+  const groups=roster?Object.entries(ROSTER_GROUPS).map(([key,label])=>label+' '+(roster[key]===undefined?'待填':roster[key]+' 人')).join(' · '):'';
+  $('headcount').textContent=[
+    count===null?originalCount:'總 '+count+' 人',groups,budget?.rate===undefined?'':'每人 '+money(budget.rate),
+  ].filter(Boolean).join(' · ') || '未貼上同仁名單';
+  $('copy-roster').disabled=count===null;
+  $('copy-roster').title=count===null?'填好正職與兼職後可複製':'複製當月人數';
   $('budget-weeks').textContent=weeks?(month===current?'剩 ':'')+weeks+' 週':'月份已結束';
   $('budgets').innerHTML=storeKeys.map(store=>{
     const remaining=balances[store];
@@ -104,7 +113,7 @@ function render(){
     '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name">'+html(purchaseTitle(row))+
     '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button></div>'
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
-  for(const id of ['settings','roster','add'])$(id).disabled=!ready;
+  for(const id of ['settings','roster-full','roster-part','add'])$(id).disabled=!ready;
 }
 function show(title,body,actions,handler){
   $('dialog-title').textContent=title;
@@ -131,6 +140,7 @@ form.onsubmit=async event=>{
   event.preventDefault();
   if(busy)return;
   const data=new FormData(form);
+  if(event.submitter?.name)data.set(event.submitter.name,event.submitter.value);
   blockDialog(true);
   try{await submit?.(data);}
   catch(error){showError(error.message);}
@@ -215,24 +225,77 @@ $('budgets').onclick=e=>{
       finish('已更新'+stores[store]+'預算');
     });
 };
-$('roster').onclick=()=>{
+function openRoster(group){
   const target=month;
-  show('貼上同仁名單',
-    '<label>當月同仁<textarea name="names" rows="5" placeholder="一行一位，或從試算表貼上"></textarea></label>'+
+  const label=ROSTER_GROUPS[group];
+  const current=state.rosters[target]?.[group];
+  show('貼上'+label,
+    '<label>當月'+label+'<textarea name="names" rows="5" placeholder="一行一位，或從試算表貼上"></textarea></label>'+
+    (current===undefined?'':'<p class="helper">目前'+label+'：'+current+' 人</p>')+
     '<p id="roster-summary" class="helper"></p>',
-    actions(state.budgets[target]?'重算兩店預算':'套用兩店預算'),async data=>{
-      const count=countRoster(data.get('names'));
-      if(!count)throw new Error('請先貼上至少一位同仁。');
-      await repository.commit({type:'roster',month:target,count});
-      finish('已依 '+count+' 人計算兩店預算');
+    '<button type="submit" name="zeroRoster" value="yes">設為 0 人</button>'+actions('儲存'+label),async data=>{
+      const zero=data.get('zeroRoster')==='yes';
+      const count=zero?0:countRoster(data.get('names'));
+      if(!count&&!zero)throw new Error('請貼上名單；若此類別無人，請選「設為 0 人」。');
+      await repository.commit({type:'rosterGroup',month:target,group,count});
+      finish('已儲存'+label+' '+count+' 人');
     });
   const textarea=form.elements.names;
   const preview=()=>{
-    const count=countRoster(textarea.value), budget=count?fromRoster(count,state.rate,state.ratios[target]):{neihu:0,ruiguang:0};
-    $('roster-summary').textContent=count+' 人 × '+money(state.rate)+' · 內湖 '+money(budget.neihu)+'／瑞光 '+money(budget.ruiguang);
+    const count=countRoster(textarea.value);
+    const total=rosterTotal({...state.rosters[target],[group]:count||current});
+    if(total===null){
+      $('roster-summary').textContent=(count?'本次讀到 '+count+' 人。':'')+'兩類人數填齊後才會重算預算。';
+      return;
+    }
+    const budget=fromRoster(total,state.rate,state.ratios[target]);
+    $('roster-summary').textContent='合計 '+total+' 人 × '+money(state.rate)+' · 內湖 '+money(budget.neihu)+'／瑞光 '+money(budget.ruiguang);
   };
   textarea.oninput=preview;
   preview();
+}
+$('roster-full').onclick=()=>openRoster('fullTime');
+$('roster-part').onclick=()=>openRoster('partTime');
+
+async function copyText(text,label){
+  try{
+    await navigator.clipboard.writeText(text);
+    notice('已複製'+label);
+  }catch{
+    show(label,'<label>複製文字<textarea id="copy-preview" readonly rows="6">'+html(text)+'</textarea></label>',
+      '<button type="button" data-action="cancel">關閉</button>',null);
+    $('copy-preview').focus();
+    $('copy-preview').select();
+  }
+}
+$('copy-roster').onclick=()=>{
+  const text=rosterCopyText(state.rosters[month]);
+  if(text)void copyText(text,'當月人數');
+};
+function readPayroll(){
+  try{
+    const data=JSON.parse(localStorage.getItem(PAYROLL_KEY));
+    return data&&payrollCopyText(data)?data:null;
+  }catch{return null;}
+}
+function openPayrollSettings(){
+  const payroll=readPayroll();
+  show('薪轉帳號',
+    '<p class="helper">合庫銀行 006 · 新店分行 0084</p>'+
+    '<label>帳號<input name="payrollAccount" inputmode="numeric" autocomplete="off" maxlength="30" value="'+html(payroll?.account??'')+'" required></label>'+
+    '<label>戶名<input name="payrollHolder" autocomplete="off" maxlength="60" value="'+html(payroll?.holder??'')+'" required></label>'+
+    '<p class="helper">僅儲存在這台裝置的瀏覽器。</p>',actions('儲存'),data=>{
+      const account=data.get('payrollAccount').trim(), holder=data.get('payrollHolder').trim();
+      if(!payrollCopyText({account,holder}))throw new Error('請填寫數字帳號與戶名。');
+      try{localStorage.setItem(PAYROLL_KEY,JSON.stringify({account,holder}));}
+      catch{throw new Error('此瀏覽器無法儲存薪轉資料，請檢查網站儲存設定。');}
+      finish('已儲存薪轉帳號');
+    });
+}
+$('copy-payroll').onclick=()=>{
+  const payroll=readPayroll();
+  if(payroll)void copyText(payrollCopyText(payroll),'薪轉帳號');
+  else openPayrollSettings();
 };
 $('settings').onclick=openSettings;
 function openSettings(){
@@ -242,11 +305,13 @@ function openSettings(){
     '<p class="helper">下次貼上名單時套用，不重算舊月份。</p></div>'+
     '<div class="settings-section"><p class="field">'+monthLabel(target)+'</p><button type="button" id="monthly-ratio">當月預算比例'+
     '<span class="helper">'+ratio.neihu/100+' : '+ratio.ruiguang/100+'</span></button></div>'+
-    '<div class="settings-section"><button type="button" id="preview-import">從採購記帳複製</button></div>',actions('儲存每人預算'),async data=>{
+    '<div class="settings-section"><button type="button" id="payroll-settings">編輯薪轉帳號</button>'+
+    '<button type="button" id="preview-import">從採購記帳複製</button></div>',actions('儲存每人預算'),async data=>{
       await repository.commit({type:'rate',amount:checkMoney(data.get('rate'))});
       finish('已更新每人預算');
     });
   $('preview-import').onclick=openImport;
+  $('payroll-settings').onclick=openPayrollSettings;
   $('monthly-ratio').onclick=()=>openMonthlyRatio(target);
 }
 function openMonthlyRatio(target){
