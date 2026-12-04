@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, mondayCount, purchaseDetails, purchaseTitle, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.3.0';
-import { connect } from './storage.mjs?v=1.3.0';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, purchaseDetails, purchaseTitle, remainingBudgetWeeks, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.3.2';
+import { connect } from './storage.mjs?v=1.3.2';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
@@ -15,8 +15,8 @@ document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.datase
 const $=id=>document.getElementById(id);
 const html=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=cents=>new Intl.NumberFormat('zh-TW',{style:'currency',currency:'TWD',currencyDisplay:'narrowSymbol',minimumFractionDigits:0,maximumFractionDigits:2}).format(cents/100);
-const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateStyle:'short'}).format(new Date());
-const current=today.slice(0,7);
+const taipeiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateStyle:'short'});
+let today=taipeiDate.format(new Date()), current=today.slice(0,7);
 const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
 const entrySwipe=bindEntrySwipe($('entries'));
@@ -54,23 +54,38 @@ function setMonth(value){
   if(!validMonth(value))return;
   month=value;render();
 }
+function refreshDate(){
+  const date=taipeiDate.format(new Date());
+  if(date===today)return;
+  const followedCurrent=month===current&&!dialog.open;
+  today=date;
+  current=date.slice(0,7);
+  if(followedCurrent)month=current;
+  render();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)refreshDate();
+});
+setInterval(refreshDate,60000);
 function render(){
   const budget=state.budgets[month];
   const entries=Object.entries(state.entries).filter(([,row])=>row.month===month).map(([id,row])=>({...row,id})).sort((a,b)=>b.date.localeCompare(a.date));
   const filtered=entries.filter(row=>!storeFilter||row.store===storeFilter);
   const totals=summarizePurchases(entries);
-  const weeks=mondayCount(month);
+  const weeks=remainingBudgetWeeks(month,today);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
   $('jump-current').disabled=month===current;
   renderMonthPicker();
   $('headcount').textContent=budget?.count ? budget.count+' 人'+(budget.rate===undefined?'':' · 每人 '+money(budget.rate)) : '未貼上同仁名單';
-  $('budget-weeks').textContent=weeks+' 週';
+  $('budget-weeks').textContent=weeks?(month===current?'剩 ':'')+weeks+' 週':'月份已結束';
   $('budgets').innerHTML=storeKeys.map(store=>{
     const spent=totals[store];
     const limit=budget?.[store];
-    const remainingText=limit===undefined?'—':money(limit-spent);
-    const weeklyText=limit===undefined?'—':money(Math.round(limit/weeks))+'（週）';
+    const remaining=limit===undefined?null:limit-spent;
+    const weekly=remaining===null?null:weeklyAllowance(remaining,weeks);
+    const remainingText=remaining===null?'—':money(remaining);
+    const weeklyText=weekly===null?'—':money(weekly)+'（週）';
     const limitText=limit===undefined?'未設定':money(limit);
     return '<button type="button" '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget" title="編輯'+stores[store]+'預算" '+
       'aria-label="'+stores[store]+'，剩餘 '+remainingText+'，每週 '+weeklyText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+

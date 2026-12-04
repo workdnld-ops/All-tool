@@ -16,12 +16,19 @@ export function validDate(value) {
 }
 export const countRoster = text => new Set(String(text).split(/[\t\r\n]+/).map(name=>name.trim()).filter(Boolean)).size;
 
-export function mondayCount(month) {
-  if (!validMonth(month)) throw new Error('月份不正確。');
+export function remainingBudgetWeeks(month,today) {
+  if (!validMonth(month) || !validDate(today)) throw new Error('月份或日期不正確。');
+  const currentMonth = today.slice(0,7);
+  if (month < currentMonth) return 0;
   const [year,number] = month.split('-').map(Number);
-  const start = new Date(Date.UTC(year,number-1,1)).getUTCDay();
   const days = new Date(Date.UTC(year,number,0)).getUTCDate();
-  return 1+Math.floor((days-1-((8-start)%7))/7);
+  const first = month === currentMonth ? Number(today.slice(8)) : 1;
+  return Math.ceil((days-first+1)/7);
+}
+export function weeklyAllowance(remaining,weeks) {
+  if (!weeks) return null;
+  const wholeDollars = Math.round(Math.abs(remaining)/(weeks*100));
+  return wholeDollars*(remaining<0?-100:100)||0;
 }
 const RATIO_ERROR = '比例請填 0 至 10,000，最多兩位小數，兩店不能同時為 0。';
 function validRatio(ratio) {
@@ -40,8 +47,11 @@ export function checkRatio(neihu,ruiguang) {
 export function splitBudget(total,ratio=DEFAULT_RATIO) {
   if (!validRatio(ratio)) throw new Error(RATIO_ERROR);
   if (!cents(total)) throw new Error('總預算金額不正確。');
-  const weight = BigInt(ratio.neihu+ratio.ruiguang);
-  const neihu = Number((BigInt(total)*BigInt(ratio.neihu)+weight/2n)/weight);
+  if (!ratio.ruiguang) return {neihu:total,ruiguang:0};
+  // Round one share to a dollar and give the other store the exact remainder.
+  const divisor = BigInt(ratio.neihu+ratio.ruiguang)*100n;
+  const rounded = (BigInt(total)*BigInt(ratio.neihu)+divisor/2n)/divisor;
+  const neihu = Math.min(Number(rounded),Math.floor(total/100))*100;
   return {neihu,ruiguang:total-neihu};
 }
 export function fromRoster(count, rate, ratio=DEFAULT_RATIO) {
