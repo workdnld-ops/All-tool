@@ -95,6 +95,17 @@ test('payroll copy produces six numbered lines and does not convert account digi
   assert.equal(payrollCopyText({account:'1234',holder:' '}),'');
 });
 
+test('snack tax text is editable independently of budgets, entries and the per-person rate',()=>{
+  const original=applyCommand(null,{type:'roster',month:'2026-12',count:26});
+  const text='測試店別\r\n統編 00000000\n';
+  const updated=applyCommand(original,{type:'taxText',text});
+  assert.deepEqual(updated,{...original,snackTaxText:text});
+  assert.equal(decodeState(JSON.parse(JSON.stringify(updated))).snackTaxText,text);
+  assert.equal(applyCommand(updated,{type:'taxText',text:''}).snackTaxText,'');
+  assert.equal(applyCommand(updated,{type:'rate',amount:20000}).snackTaxText,text);
+  assert.throws(()=>applyCommand(original,{type:'taxText',text:undefined}),/統編/);
+});
+
 test('whole-dollar allocation rounds one store and preserves the exact total including any cents',()=>{
   assert.deepEqual(splitBudget(10100,checkRatio('1','1')),{neihu:5100,ruiguang:5000});
   assert.deepEqual(splitBudget(10001,checkRatio('1','2')),{neihu:3300,ruiguang:6701});

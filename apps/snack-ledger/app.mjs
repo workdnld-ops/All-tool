@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseDetails, purchaseTitle, remainingBudgetWeeks, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.4.0';
-import { connect } from './storage.mjs?v=1.4.0';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseDetails, purchaseTitle, remainingBudgetWeeks, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.5.0';
+import { connect } from './storage.mjs?v=1.5.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
@@ -119,6 +119,7 @@ function render(){
     '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button></div>'
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
   for(const id of ['settings','roster-full','roster-part','add'])$(id).disabled=!ready;
+  $('copy-snack-tax').disabled=!ready&&!state.snackTaxText?.trim();
 }
 function show(title,body,actions,handler){
   $('dialog-title').textContent=title;
@@ -277,6 +278,17 @@ $('copy-roster').onclick=()=>{
   const text=rosterCopyText(state.rosters[month]);
   if(text)void copyText(text,'當月人數');
 };
+function openSnackTaxSettings(){
+  show('零食統編','<label>複製文字<textarea name="snackTaxText" rows="5">'+html(state.snackTaxText??'')+'</textarea></label>',
+    actions('儲存'),async data=>{
+      await repository.commit({type:'taxText',text:data.get('snackTaxText')});
+      finish('已儲存零食統編');
+    });
+}
+$('copy-snack-tax').onclick=()=>{
+  if(state.snackTaxText?.trim())void copyText(state.snackTaxText,'零食統編');
+  else if(ready)openSnackTaxSettings();
+};
 function readPayroll(){
   try{
     const data=JSON.parse(localStorage.getItem(PAYROLL_KEY));
@@ -310,12 +322,14 @@ function openSettings(){
     '<p class="helper">下次貼上名單時套用，不重算舊月份。</p></div>'+
     '<div class="settings-section"><p class="field">'+monthLabel(target)+'</p><button type="button" id="monthly-ratio">當月預算比例'+
     '<span class="helper">'+ratio.neihu/100+' : '+ratio.ruiguang/100+'</span></button></div>'+
-    '<div class="settings-section"><button type="button" id="payroll-settings">編輯薪轉帳號</button>'+
+    '<div class="settings-section"><button type="button" id="snack-tax-settings">編輯零食統編</button>'+
+    '<button type="button" id="payroll-settings">編輯薪轉帳號</button>'+
     '<button type="button" id="preview-import">從採購記帳複製</button></div>',actions('儲存每人預算'),async data=>{
       await repository.commit({type:'rate',amount:checkMoney(data.get('rate'))});
       finish('已更新每人預算');
     });
   $('preview-import').onclick=openImport;
+  $('snack-tax-settings').onclick=openSnackTaxSettings;
   $('payroll-settings').onclick=openPayrollSettings;
   $('monthly-ratio').onclick=()=>openMonthlyRatio(target);
 }
@@ -382,7 +396,7 @@ try {
     ready=enabled;
     if(label.startsWith('無法')||label.includes('停止寫入'))loaded=true;
     $('sync').textContent=label;
-    $('sync').title=label;
+    $('sync').hidden=enabled;
     render();
   });
 } catch {

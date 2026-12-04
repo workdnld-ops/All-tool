@@ -134,8 +134,9 @@ export function decodeState(raw) {
   if (raw === null) return emptyState();
   const fail = () => { throw new Error('零食櫃資料格式不正確，已停止寫入。'); };
   if (!object(raw) || raw.version !== 1 || !cents(raw.rate) || raw.rate > INPUT_LIMIT) return fail();
-  const {entries = {}, budgets = {}, ratios = {}, rosters = {}, copied = {}} = raw;
-  if (!object(entries) || !object(budgets) || !object(ratios) || !object(rosters) || !object(copied) ||
+  const {entries = {}, budgets = {}, ratios = {}, rosters = {}, copied = {}, snackTaxText} = raw;
+  if ((snackTaxText!==undefined && typeof snackTaxText!=='string') ||
+    !object(entries) || !object(budgets) || !object(ratios) || !object(rosters) || !object(copied) ||
     !Object.entries(entries).every(([id,row])=>idValid(id)&&validEntry(row)) ||
     !Object.entries(budgets).every(([month,budget])=>validMonth(month)&&validBudget(budget)) ||
     !Object.entries(ratios).every(([month,ratio])=>validMonth(month)&&validRatio(ratio)) ||
@@ -163,6 +164,9 @@ export function applyCommand(raw, command) {
   } else if (command.type === 'rate') {
     if (!cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('每人預算格式不正確。');
     state.rate = command.amount;
+  } else if (command.type === 'taxText') {
+    if (typeof command.text!=='string') throw new Error('零食統編文字格式不正確。');
+    state.snackTaxText = command.text;
   } else if (['budget','roster','rosterGroup','ratio'].includes(command.type)) {
     if (!validMonth(command.month)) throw new Error('月份不正確。');
     if (command.type === 'roster') state.budgets[command.month] = fromRoster(command.count,state.rate,state.ratios[command.month]);

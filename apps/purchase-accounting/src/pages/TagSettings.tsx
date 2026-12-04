@@ -5,12 +5,9 @@ import { Tag, TAG_COLORS } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { useFirebaseTags, useFirebaseBusinessNumberText, useFirebaseSnackCopyText } from '@/hooks/useFirebase';
+import { useFirebaseTags, useFirebaseBusinessNumberText } from '@/hooks/useFirebase';
 import { DEFAULT_TAGS } from '@/types';
 import { cn } from '@/lib/utils';
-import { useFirebaseSnackBudgetRate } from '@/hooks/useFirebase';
-import { validSnackBudgetRate } from '@/lib/snack-budget';
-import { toast } from 'sonner';
 import {
   DndContext,
   DragEndEvent,
@@ -136,42 +133,16 @@ function SortableTagRow({
 
 export default function TagSettings() {
   const navigate = useNavigate();
-  const { perPerson, loading: rateLoading, error: rateError, savePerPerson } = useFirebaseSnackBudgetRate();
-  const [rateInput, setRateInput] = useState('');
-  const [rateSaving, setRateSaving] = useState(false);
-  useEffect(() => { if (!rateLoading && !rateError) setRateInput(String(perPerson)); }, [perPerson, rateLoading, rateError]);
-  const handleRateSubmit = async () => {
-    if (rateLoading || rateError || rateSaving) return;
-    const value = Number(rateInput);
-    if (!rateInput.trim() || !validSnackBudgetRate(value)) {
-      toast.error('每人預算須為 0 至 1,000,000 元，最多兩位小數');
-      return;
-    }
-    if (value === perPerson) return;
-    setRateSaving(true);
-    try {
-      await savePerPerson(value);
-      toast.success('每人零食預算已儲存');
-    } catch {
-      toast.error('每人零食預算儲存失敗，請再試一次');
-    } finally { setRateSaving(false); }
-  };
   const { tags: firebaseTags, loading: tagsLoading, saveTags } = useFirebaseTags();
   const {
     businessNumberText: firebaseBusinessNumberText,
     loading: businessNumberLoading,
     saveBusinessNumberText,
   } = useFirebaseBusinessNumberText();
-  const {
-    snackCopyText: firebaseSnackCopyText,
-    loading: snackCopyTextLoading,
-    saveSnackCopyText,
-  } = useFirebaseSnackCopyText();
   const [tags, setTags] = useState<Tag[]>(DEFAULT_TAGS);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tempName, setTempName] = useState('');
   const [businessNumberText, setBusinessNumberText] = useState('');
-  const [snackCopyText, setSnackCopyText] = useState('');
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -193,12 +164,6 @@ export default function TagSettings() {
       setBusinessNumberText(firebaseBusinessNumberText);
     }
   }, [firebaseBusinessNumberText, businessNumberLoading]);
-
-  useEffect(() => {
-    if (!snackCopyTextLoading) {
-      setSnackCopyText(firebaseSnackCopyText);
-    }
-  }, [firebaseSnackCopyText, snackCopyTextLoading]);
 
   const handleAddTag = async () => {
     const newTag: Tag = {
@@ -249,12 +214,7 @@ export default function TagSettings() {
     await saveBusinessNumberText(businessNumberText);
   };
 
-  const handleSnackCopyTextSubmit = async () => {
-    if (snackCopyText === firebaseSnackCopyText) return;
-    await saveSnackCopyText(snackCopyText);
-  };
-
-  const loading = tagsLoading || businessNumberLoading || snackCopyTextLoading;
+  const loading = tagsLoading || businessNumberLoading;
 
   if (loading) {
     return (
@@ -298,35 +258,6 @@ export default function TagSettings() {
               onBlur={handleBusinessNumberSubmit}
               rows={5}
               placeholder="輸入要複製的統編文字"
-              className="min-h-28 resize-y"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <h2 className="font-semibold text-lg">零食</h2>
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor="snack-budget-rate" className="text-sm font-medium">每人每月預算（元）</label>
-            <Input
-              id="snack-budget-rate"
-              value={rateInput}
-              inputMode="decimal"
-              className="w-32 text-right tabular-nums"
-              disabled={rateLoading || !!rateError || rateSaving}
-              onChange={event => setRateInput(event.target.value)}
-              onFocus={event => event.target.select()}
-              onBlur={handleRateSubmit}
-              onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }}
-            />
-            {rateError && <span role="alert" className="text-sm text-destructive">{rateError}</span>}
-          </div>
-          <div className="bg-card rounded-lg p-4 border border-border">
-            <Textarea
-              value={snackCopyText}
-              onChange={(event) => setSnackCopyText(event.target.value)}
-              onBlur={handleSnackCopyTextSubmit}
-              rows={5}
-              placeholder="輸入按下零食按鈕時要複製的文字"
               className="min-h-28 resize-y"
             />
           </div>

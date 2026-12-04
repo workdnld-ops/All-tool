@@ -624,21 +624,6 @@ const Index = () => {
     }
   };
 
-  const handleCopySnackText = async () => {
-    if (!snackCopyText.trim()) {
-      toast.error('尚未設定零食文字');
-      return;
-    }
-
-    try {
-      await copyTextToClipboard(snackCopyText);
-      toast.success('零食文字已複製');
-    } catch (error) {
-      console.error('Snack text copy error:', error);
-      toast.error('複製失敗，請再試一次');
-    }
-  };
-
   const activeCard = activeId
     ? lists.flatMap(l => l.cards).find(c => c.id === activeId)
     : null;
@@ -673,7 +658,6 @@ const Index = () => {
         onExport={handleExport}
         onImport={handleImport}
         onCopyBusinessNumber={handleCopyBusinessNumber}
-        onCopySnackText={handleCopySnackText}
       />
 
       <AlertDialog open={showDeleteDialog} onOpenChange={(open) => {

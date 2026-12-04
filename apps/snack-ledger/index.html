@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f6f4">
 <title>零食櫃</title>
-<link rel="stylesheet" href="./styles.css?v=1.4.1">
+<link rel="stylesheet" href="./styles.css?v=1.5.0">
 </head>
 <body>
 <header class="top">
-  <div class="shell top-inner">
-    <span class="brand" aria-hidden="true"><svg viewBox="0 0 24 24" stroke-width="1.8"><use href="./icons.svg?v=1.1.0#cookie"/></svg></span>
-    <h1>零食櫃</h1>
-    <span id="sync" class="sync" role="status">讀取帳本中…</span>
+  <nav class="shell top-inner" aria-label="零食櫃選單">
     <a href="/" class="toolbox-link">工具箱</a>
-    <button id="settings" disabled class="icon-button" title="設定" aria-label="設定" data-icon="settings"></button>
-  </div>
+    <button id="copy-snack-tax" type="button" disabled>零食統編</button>
+    <button id="settings" type="button" disabled><span class="inline-icon" data-icon="settings"></span>設定</button>
+  </nav>
 </header>
-<main class="shell">
+<main class="shell" aria-label="零食櫃">
+  <p id="sync" class="sync" role="status">讀取帳本中…</p>
   <section class="budget-band" aria-label="每月零食預算">
     <div class="month-nav">
       <button id="previous" class="icon-button" title="上一月" aria-label="上一月" data-icon="left"></button>
@@ -64,6 +63,6 @@
   </form>
 </dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<script type="module" src="./app.mjs?v=1.4.1"></script>
+<script type="module" src="./app.mjs?v=1.5.0"></script>
 </body>
 </html>

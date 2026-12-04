@@ -61,14 +61,17 @@ test('month header displays saved headcount including legacy months and keeps ma
   assert.doesNotMatch(empty,/0 人/);
 });
 
-test('rate is cloud persisted and backup-compatible; settings save on blur, not each keystroke',async()=>{
+test('the snack settings and shortcut move without removing legacy backup or monthly budget support',async()=>{
   const hook=await readFile(new URL('src/hooks/useFirebase.ts',root),'utf8');
   const settings=await readFile(new URL('src/pages/TagSettings.tsx',root),'utf8');
   const index=await readFile(new URL('src/pages/Index.tsx',root),'utf8');
+  const header=await readFile(new URL('src/components/Header.tsx',root),'utf8');
   assert.match(hook,/users\/\$\{userId\}\/snackBudgetPerPerson/);
   assert.match(hook,/value \?\? DEFAULT_SNACK_BUDGET_PER_PERSON/);
-  assert.match(settings,/onBlur=\{handleRateSubmit\}/);
-  assert.match(settings,/onChange=\{event => setRateInput\(event.target.value\)\}/);
+  assert.doesNotMatch(settings,/snack-budget-rate|snackCopyText/);
+  assert.doesNotMatch(header,/onCopySnackText/);
+  assert.match(header,/onCopyBusinessNumber/);
+  assert.match(index,/await saveSnackCopyText\(importData.snackCopyText\)/);
   assert.match(index,/await savePerPerson\(importData.snackBudgetPerPerson\)/);
   assert.match(index,/snackBudgetRateReady=\{!snackRateLoading && !snackRateError\}/);
   assert.ok(index.indexOf('!validSnackBudgetRate(importData.snackBudgetPerPerson)') < index.indexOf('setLists(importData.lists)'));

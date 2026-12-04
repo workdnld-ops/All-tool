@@ -1,4 +1,4 @@
-import {applyCommand, decodeState, previewLegacy} from './model.mjs?v=1.4.0';
+import {applyCommand, decodeState, previewLegacy} from './model.mjs?v=1.5.0';
 
 const USER = 'users/single-user';
 export const CLOUD_PATH = USER+'/snackLedger';
