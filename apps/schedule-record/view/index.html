@@ -466,6 +466,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="../manual-leave.css?v=1">
 </head>
 <body>
   <main class="shell">
@@ -495,6 +496,7 @@
   </main>
 
   <script type="module">
+    import { MANUAL_LEAVE_PATH, normalizeManualLeaves, overlayManualLeaves } from "../manual-leave.mjs?v=1";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
       getDatabase,
@@ -515,6 +517,8 @@
     const app = initializeApp(firebaseConfig);
     const database = getDatabase(app);
     const remoteStateRef = ref(database, "users/single-user/scheduleRecord/state");
+    let manualLeaves = new Set();
+    let manualLoadError = false;
 
     const LEAVE_KEYWORDS = [
       "特休",
@@ -901,7 +905,7 @@
         entriesByKey.get(key).push(record);
       });
 
-      return [...entriesByKey.entries()].map(([key, entries]) => {
+      const merged = [...entriesByKey.entries()].map(([key, entries]) => {
         const scheduleEntry = entries.find((entry) => entry.source === "schedule");
         const dayOffEntry = entries.find((entry) => entry.source === "dayoff");
         if (scheduleEntry && dayOffEntry) {
@@ -916,7 +920,8 @@
           return { ...winner, conflict: true, conflictKey: key };
         }
         return entries[0];
-      }).sort((a, b) => dateTime(a) - dateTime(b));
+      });
+      return overlayManualLeaves(merged, manualLeaves, monthKey).sort((a, b) => dateTime(a) - dateTime(b));
     }
 
     function recordKey(record) {
@@ -965,7 +970,8 @@
       const addEntry = (entry) => {
         const key = recordKey(entry);
         const current = entriesByKey.get(key);
-        if (!current || Number(entry.sourceUpdatedAt || 0) >= Number(current.sourceUpdatedAt || 0)) {
+        if (!current || entry.source === "manual" ||
+          (current.source !== "manual" && Number(entry.sourceUpdatedAt || 0) >= Number(current.sourceUpdatedAt || 0))) {
           entriesByKey.set(key, entry);
         }
       };
@@ -1039,10 +1045,12 @@
         const adjacentMonthData = outside && dayEntries.length > 0;
         const today = cellTime === todayTime;
         const past = cellTime < todayTime;
-        const changed = changedKeys.has(key);
+        const manual = dayEntries.some((entry) => entry.source === "manual");
+        const changed = !manual && changedKeys.has(key);
         const conflict = dayEntries.some((entry) => entry.conflict);
-        const internship = internshipKeys.has(key);
+        const internship = !manual && internshipKeys.has(key);
         const items = dayEntries.map((entry) => {
+          if (entry.source === "manual") return '<div class="day-item leave manual">休假<span class="manual-flag">手動</span></div>';
           const marker = changed ? "★ " : "";
           const warning = entry.conflict ? "⚠ " : "";
           const shift = entry.type === "shift" ? shiftInfo(entry) : null;
@@ -1068,7 +1076,7 @@
           }
           return `<div class="${classes}">${escapeHtml(label)}</div>`;
         }).join("");
-        const classes = ["calendar-day", outside ? "outside" : "", adjacentMonthData ? "adjacent-month-data" : "", dayEntries.length ? "has-item" : "", past ? "past" : "", today ? "today" : "", changed ? "changed" : "", internship ? "internship" : "", conflict ? "conflict" : ""]
+        const classes = ["calendar-day", outside ? "outside" : "", adjacentMonthData ? "adjacent-month-data" : "", dayEntries.length ? "has-item" : "", past ? "past" : "", today ? "today" : "", changed ? "changed" : "", internship ? "internship" : "", conflict ? "conflict" : "", manual ? "manual-leave" : ""]
           .filter(Boolean)
           .join(" ");
         return `
@@ -1095,6 +1103,7 @@
       const titleNotes = [
         hasChanged ? "★為異動" : "",
         hasConflict ? "⚠為衝突" : "",
+        entries.some((record) => record.source === "manual") ? "手動休假" : "",
       ].filter(Boolean);
       resultTitle.textContent = titleNotes.length > 0 ? `行事曆（${titleNotes.join("、")}）` : "行事曆";
       scheduleUpdatedAt.textContent = formatUpdatedAt(monthData.scheduleUpdatedAt);
@@ -1104,9 +1113,9 @@
         status.textContent = "讀取排班資料中...";
         return;
       }
-      if (state.loadError) {
+      if (state.loadError || manualLoadError) {
         status.style.color = "var(--rose)";
-        status.textContent = state.loadError;
+        status.textContent = state.loadError || "手動休假同步讀取失敗";
         return;
       }
       status.style.color = "var(--muted)";
@@ -1148,6 +1157,14 @@
           render();
         },
       );
+      onValue(ref(database, MANUAL_LEAVE_PATH), (snapshot) => {
+        manualLeaves = normalizeManualLeaves(snapshot.val());
+        manualLoadError = false;
+        render();
+      }, () => {
+        manualLoadError = true;
+        render();
+      });
     }
 
     setDefaultMonth();

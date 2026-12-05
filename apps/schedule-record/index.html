@@ -600,6 +600,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="./manual-leave.css?v=1">
 </head>
 <body>
   <main class="shell">
@@ -607,7 +608,7 @@
       <h1>排班紀錄</h1>
       <div class="page-updated-at" id="schedule-updated-at">資料更新：尚未貼上</div>
       <a class="button" href="../../index.html">工具箱</a>
-      <div class="status" id="status">選擇週次後會讀取剪貼簿內容</div>
+      <div class="status" id="status" role="status">選擇週次後會讀取剪貼簿內容</div>
     </header>
 
     <section class="panel">
@@ -642,8 +643,14 @@
       </div>
     </section>
 
-    <section class="result empty" id="result-panel" aria-label="行事曆預覽">
-      <div class="result-title" id="result-title">行事曆</div>
+    <section class="result" aria-label="行事曆預覽">
+      <div class="result-toolbar">
+        <div class="result-title" id="result-title">行事曆</div>
+        <button class="button manual-stamp" id="manual-leave" type="button" aria-pressed="false" aria-controls="output" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          手動休假
+        </button>
+      </div>
       <div class="output" id="output">尚無排班資料</div>
     </section>
 
@@ -655,6 +662,8 @@
   </main>
 
   <script type="module">
+    import { MANUAL_LEAVE_PATH, manualDateKey, normalizeManualLeaves, overlayManualLeaves, formatScheduleRecord, writeManualLeave } from "./manual-leave.mjs?v=1";
+    import { bindManualDrag } from "./manual-drag.mjs?v=1";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
       getDatabase,
@@ -677,6 +686,7 @@
     const app = initializeApp(firebaseConfig);
     const database = getDatabase(app);
     const remoteStateRef = ref(database, "users/single-user/scheduleRecord/state");
+    const manualLeaveRef = ref(database, MANUAL_LEAVE_PATH);
 
     const LEAVE_KEYWORDS = [
       "特休",
@@ -724,12 +734,12 @@
     const pasteDayOffButton = document.getElementById("paste-dayoff-button");
     const restoreDayOffButton = document.getElementById("restore-dayoff-button");
     const status = document.getElementById("status");
-    const resultPanel = document.getElementById("result-panel");
     const resultTitle = document.getElementById("result-title");
     const scheduleUpdatedAt = document.getElementById("schedule-updated-at");
     const output = document.getElementById("output");
     const copyButton = document.getElementById("copy-button");
     const clearMarksButton = document.getElementById("clear-marks-button");
+    const manualStamp = document.getElementById("manual-leave");
     const weekButtons = Array.from(document.querySelectorAll("[data-week]"));
 
     const state = {
@@ -743,6 +753,11 @@
     let activeMonthKey = "";
     let armedWeek = "";
     let armedWeekTimer = 0;
+    let manualLeaves = new Set();
+    let manualLoaded = false;
+    let manualConnected = false;
+    let manualMode = false;
+    let manualSaving = false;
 
     function pad2(value) {
       return String(value).padStart(2, "0");
@@ -1005,6 +1020,7 @@
 
     function handleMonthChange() {
       clearArmedWeek(false);
+      manualMode = false;
       saveScheduleInputToMonth();
       if (/^\d{4}-\d{2}$/.test(monthInput.value)) {
         localStorage.setItem(MONTH_STORAGE_KEY, monthInput.value);
@@ -1233,7 +1249,7 @@
         entriesByKey.get(key).push(record);
       });
 
-      return [...entriesByKey.entries()].map(([key, entries]) => {
+      const merged = [...entriesByKey.entries()].map(([key, entries]) => {
         const scheduleEntry = entries.find((entry) => entry.source === "schedule");
         const dayOffEntry = entries.find((entry) => entry.source === "dayoff");
         if (scheduleEntry && dayOffEntry) {
@@ -1248,7 +1264,8 @@
           return { ...winner, conflict: true, conflictKey: key };
         }
         return entries[0];
-      }).sort((a, b) => dateTime(a) - dateTime(b));
+      });
+      return overlayManualLeaves(merged, manualLeaves, monthKey).sort((a, b) => dateTime(a) - dateTime(b));
     }
 
     function recordKey(record) {
@@ -1275,7 +1292,7 @@
     function formatScheduleOutput() {
       const changedKeys = new Set(currentMonthData().changedKeys);
       return records()
-        .map((record) => `${record.conflict ? "⚠ " : ""}${changedKeys.has(recordKey(record)) ? "★ " : ""}${formatRecord(record)}`)
+        .map((record) => formatScheduleRecord(record, changedKeys.has(recordKey(record))))
         .join("\n");
     }
 
@@ -1337,7 +1354,8 @@
       const addEntry = (entry) => {
         const key = recordKey(entry);
         const current = entriesByKey.get(key);
-        if (!current || Number(entry.sourceUpdatedAt || 0) >= Number(current.sourceUpdatedAt || 0)) {
+        if (!current || entry.source === "manual" ||
+          (current.source !== "manual" && Number(entry.sourceUpdatedAt || 0) >= Number(current.sourceUpdatedAt || 0))) {
           entriesByKey.set(key, entry);
         }
       };
@@ -1359,13 +1377,9 @@
       return [...entriesByKey.values()].sort((a, b) => dateTime(a) - dateTime(b));
     }
 
-    function renderCalendar() {
-      const entries = calendarRecords();
-      if (entries.length === 0) {
-        output.innerHTML = '<div class="empty-calendar">尚無排班資料</div>';
-        return;
-      }
-
+    function renderCalendar(entries) {
+      const focusedDate = output.contains(document.activeElement) ? document.activeElement.dataset.manualDate : "";
+      output.classList.toggle("manual-mode", manualMode);
       const { year, month } = parseMonthValue();
       const monthStart = new Date(year, month - 1, 1);
       const monthEnd = new Date(year, month, 0);
@@ -1411,10 +1425,12 @@
         const adjacentMonthData = outside && dayEntries.length > 0;
         const today = cellTime === todayTime;
         const past = cellTime < todayTime;
-        const changed = changedKeys.has(key);
+        const manual = dayEntries.some((entry) => entry.source === "manual");
+        const changed = !manual && changedKeys.has(key);
         const conflict = dayEntries.some((entry) => entry.conflict);
-        const internship = internshipKeys.has(key);
+        const internship = !manual && internshipKeys.has(key);
         const items = dayEntries.map((entry) => {
+          if (entry.source === "manual") return '<div class="day-item leave manual">休假<span class="manual-flag">手動</span></div>';
           const marker = changed ? "★ " : "";
           const warning = entry.conflict ? "⚠ " : "";
           const shift = entry.type === "shift" ? shiftInfo(entry) : null;
@@ -1440,11 +1456,15 @@
           }
           return `<div class="${classes}">${escapeHtml(label)}</div>`;
         }).join("");
-        const classes = ["calendar-day", outside ? "outside" : "", adjacentMonthData ? "adjacent-month-data" : "", dayEntries.length ? "has-item" : "", past ? "past" : "", today ? "today" : "", changed ? "changed" : "", internship ? "internship" : "", conflict ? "conflict" : ""]
+        const classes = ["calendar-day", outside ? "outside" : "", adjacentMonthData ? "adjacent-month-data" : "", dayEntries.length ? "has-item" : "", past ? "past" : "", today ? "today" : "", changed ? "changed" : "", internship ? "internship" : "", conflict ? "conflict" : "", manual ? "manual-leave" : ""]
           .filter(Boolean)
           .join(" ");
+        const dropDate = outside ? "" : ` data-manual-date="${manualDateKey(dateInfo)}"`;
+        const dateControl = manualMode && !outside
+          ? ` role="button" tabindex="0" aria-pressed="${manual}" aria-label="${dateInfo.month}月${dateInfo.day}日手動休假"`
+          : "";
         return `
-          <div class="${classes}">
+          <div class="${classes}"${dropDate}${dateControl}>
             <div class="day-number">${dateInfo.day}</div>
             ${items}
           </div>
@@ -1457,6 +1477,7 @@
           <div class="calendar-grid">${cells}</div>
         </div>
       `;
+      if (manualMode && focusedDate) output.querySelector('[data-manual-date="' + focusedDate + '"]')?.focus({preventScroll:true});
     }
 
     function renderWeeks() {
@@ -1507,11 +1528,12 @@
       const titleNotes = [
         hasChanged ? "★為異動" : "",
         hasConflict ? "⚠為衝突" : "",
+        calendarEntries.some((record) => record.source === "manual") ? "手動休假" : "",
       ].filter(Boolean);
       resultTitle.textContent = titleNotes.length > 0 ? `行事曆（${titleNotes.join("、")}）` : "行事曆";
       scheduleUpdatedAt.textContent = formatUpdatedAt(currentMonthData().scheduleUpdatedAt);
-      renderCalendar();
-      resultPanel.classList.toggle("empty", calendarEntries.length === 0);
+      updateManualControls();
+      renderCalendar(calendarEntries);
       status.style.color = "var(--muted)";
       if (text) {
         status.textContent = "排班行事曆已更新";
@@ -1519,6 +1541,77 @@
         status.textContent = "選擇週次後會讀取剪貼簿內容";
       }
     }
+
+    function updateManualControls() {
+      manualStamp.disabled = !manualLoaded || !manualConnected || manualSaving;
+      manualStamp.setAttribute("aria-pressed", String(manualMode));
+      manualStamp.title = manualLoaded && manualConnected
+        ? "拖到日期，或點選後按日期新增／取消"
+        : "等候手動休假連線";
+    }
+
+    async function changeManualLeave(key, enabled) {
+      if (manualStamp.disabled || key.slice(0, 7) !== monthKeyFromInput() || manualLeaves.has(key) === enabled) return;
+      manualSaving = true;
+      updateManualControls();
+      try {
+        await writeManualLeave({ref,set},database,key,enabled);
+        status.style.color = "var(--muted)";
+        status.textContent = enabled ? "已設定 " + key + " 為手動休假" : "已取消 " + key + " 的手動休假";
+      } catch {
+        status.style.color = "var(--danger)";
+        status.textContent = "未能同步手動休假，請再試一次";
+      } finally {
+        manualSaving = false;
+        updateManualControls();
+      }
+    }
+
+    function subscribeManualLeaves() {
+      onValue(ref(database, ".info/connected"), (snapshot) => {
+        manualConnected = snapshot.val() === true;
+        if (!manualConnected && manualMode) {
+          manualMode = false;
+          render();
+        }
+        updateManualControls();
+      });
+      onValue(manualLeaveRef, (snapshot) => {
+        manualLeaves = normalizeManualLeaves(snapshot.val());
+        manualLoaded = true;
+        render();
+      }, () => {
+        manualLoaded = false;
+        manualMode = false;
+        render();
+        status.style.color = "var(--danger)";
+        status.textContent = "手動休假讀取失敗，請重新整理";
+      });
+    }
+
+    function selectManualDate(event) {
+      if (!manualMode) return;
+      const key = event.target.closest("[data-manual-date]")?.dataset.manualDate;
+      if (key) changeManualLeave(key, !manualLeaves.has(key));
+    }
+    bindManualDrag(manualStamp, output, (key) => changeManualLeave(key, true));
+    manualStamp.addEventListener("click", () => {
+      manualMode = !manualMode;
+      render();
+      if (manualMode) status.textContent = "點日期新增或取消手動休假";
+    });
+    output.addEventListener("click", selectManualDate);
+    output.addEventListener("keydown", (event) => {
+      if (!manualMode || !event.target.matches("[data-manual-date]") || !["Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      selectManualDate(event);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !manualMode) return;
+      manualMode = false;
+      render();
+      manualStamp.focus();
+    });
 
     function flashButton(button, label, isError = false) {
       const original = button.dataset.originalLabel || button.textContent;
@@ -1672,6 +1765,7 @@
     activeMonthKey = monthKeyFromInput();
     loadState();
     subscribeRemoteState();
+    subscribeManualLeaves();
     monthInput.addEventListener("input", handleMonthChange);
     prevMonthButton.addEventListener("click", () => changeMonth(-1));
     nextMonthButton.addEventListener("click", () => changeMonth(1));
@@ -1699,6 +1793,9 @@
       saveState();
       render();
       setScheduleEditorExpanded(true, true);
+      if ([...manualLeaves].some(key => key.startsWith(monthKeyFromInput() + "-"))) {
+        status.textContent = "已清空貼上資料，手動休假保留";
+      }
     });
     scheduleEditToggle.addEventListener("click", () => {
       setScheduleEditorExpanded(!scheduleEditorExpanded, !scheduleEditorExpanded);

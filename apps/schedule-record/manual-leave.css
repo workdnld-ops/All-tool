@@ -1,0 +1,13 @@
+.result-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.manual-stamp{touch-action:none;gap:5px;min-height:40px;padding-inline:9px;cursor:grab;border-color:#d3bbe9;background:#f5edfc;color:#643690}
+.manual-stamp svg{width:15px;height:15px}
+.manual-stamp:disabled{opacity:.5;cursor:not-allowed}
+.manual-stamp[aria-pressed="true"]{border-color:#643690;background:#643690;color:#fff}
+.manual-mode [data-manual-date]{cursor:pointer;touch-action:manipulation}
+.manual-mode [data-manual-date]:focus-visible,.calendar-day.manual-drop-target{outline:2px solid #643690;outline-offset:-3px}
+.calendar-day.manual-leave,.calendar-day.past.manual-leave:not(.today){
+  border-color:#a17bc8;background:#f6eefc;color:#4b286b;
+}
+.calendar-day.has-item.manual-leave .day-item.manual{color:#4b286b}
+.manual-flag{display:table;max-width:100%;margin-top:2px;padding:2px 3px;border-radius:4px;background:#e8d9f5;color:#4b286b;font-size:.65rem;line-height:1.15;white-space:nowrap}
+.manual-drag-ghost{position:fixed;top:0;left:0;z-index:1000;pointer-events:none;border:1px solid #643690;border-radius:6px;padding:4px 7px;background:#643690;color:#fff;font-size:13px;font-weight:700}
