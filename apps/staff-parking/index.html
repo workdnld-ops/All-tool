@@ -9,9 +9,25 @@ main{max-width:1240px}.people-scroll{overflow-x:auto;border:1px solid #dfe5df;bo
 .toolbox-link{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border:1px solid #cbd8cf;border-radius:8px;background:#fff;color:#175743;text-decoration:none;font-size:14px;font-weight:700;white-space:nowrap;flex:none}
 .toolbox-link:focus-visible{outline:2px solid #175743;outline-offset:2px}
 .sheet-link[hidden]{display:none}
-</style></head><body><main><header><div><h1>同仁停車</h1><small>停車月報 · 2026/12 起 · v8.4</small></div><a class="toolbox-link" href="/">工具箱</a></header><div id="msg" role="status"></div><nav class="workflow-nav" aria-label="每月作業流程"><a href="#step1"><span>1</span>確認月份</a><a href="#step2"><span>2</span>編輯人員</a><a href="#step3"><span>3</span>複製工作表</a><a href="#step4"><span>4</span>通知相關單位</a></nav><section id="step1" class="workflow-step"><h2 class="step-title"><span class="step-num">1</span>確認月份</h2><div class="month-row"><div class="bar"><button id="prev" aria-label="上個月">‹</button><input type="month" id="month" min="2026-12" aria-label="選擇月份"><button id="next" aria-label="下個月">›</button></div></div><div class="bar"><strong id="status"></strong><small id="detail"></small><span class="spacer"></span></div><p id="notice" class="muted" style="margin:8px 0 0"></p><div class="stats" style="margin-top:12px"><div><small>繳費人數</small><b id="count"></b></div><div><small>有效車輛</small><b id="cars"></b></div><div><small>員工負擔</small><b id="total"></b></div></div></section><section id="step2" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">2</span>編輯人員</h2><span class="spacer"></span><button id="correct" hidden>補正本月</button><input id="search" placeholder="搜尋姓名、車牌" aria-label="搜尋"><button class="primary" id="add">＋ 新增人員</button></div><p class="muted order-help" id="orderHelp"></p><div id="list" style="margin-top:12px" class="people-scroll"></div></section><section id="step3" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">3</span>複製工作表資料</h2><span class="spacer"></span><button id="settle">立即結算</button><button id="copyReport" class="primary">一鍵複製工作表</button><button id="downloadXlsx">下載 Excel（含合併）</button><button id="downloadTsv">下載純文字 TSV</button></div><p class="muted" id="reportNote"></p><p class="step-desc">確認資料即可直接複製完整工作表，不需先結算或修改人員。到 <span id="sheetLabel">Google 試算表</span><a class="sheet-link" id="sheetLink" hidden target="_blank" rel="noopener noreferrer">Google 試算表</a> 新增或開啟該月份工作表，從 A1 貼上。</p><details><summary>預覽 Google Sheets 報表</summary><div id="preview" style="margin-top:10px"></div></details><p><small>依照更新後的 2026/12 月報表重建，下方只列當月有效車號。複製後貼到空白工作表 A1；若 Google Sheets 忽略剪貼簿格式或合併，請匯入 Excel 並選擇插入新工作表。欄寬與合併範圍依可讀取的原表結構推定。</small></p></section><section id="step4" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">4</span>通知人資及停車管理處</h2><span class="spacer"></span><button id="copyHR" class="primary">複製通知文字</button><button id="notify">標記已通知</button></div><p class="step-desc">已有當月網址即可直接複製訊息；尚未建立工作表時，請先貼上網址。</p><div class="pair"><label>工作表網址<input id="url" type="url" placeholder="貼上該月份 Google Sheets 網址（含 gid）"><button type="button" id="pasteUrl" style="margin-top:6px">貼上剪貼簿網址</button><small style="display:block;margin-top:4px">每月只需設定一次；新增分頁後請更新網址。</small></label><label>本月異動<select id="hrChange"><option value="auto">自動比較</option><option value="有">有異動</option><option value="無">無異動</option></select></label></div><div id="hrPreview" style="overflow-wrap:anywhere;white-space:pre-wrap"></div><small id="hrHint"></small><hr><div class="bar"><h3 style="margin:0;font-size:15px">停車管理處｜車號異動通知</h3><span class="spacer"></span><button id="copyParking" class="primary">複製車號異動通知</button></div><p class="step-desc" id="parkingHint"></p><div id="parkingPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f3;border:1px solid #dfe5df;border-radius:8px;padding:12px"></div></section><section id="settings"><h2>設定</h2><div class="bar"><label style="flex:1">停車管理處通知署名<input id="signature" maxlength="100" placeholder="例如：庶務組長"></label><button id="saveSignature" type="button">儲存署名</button></div><small>署名會套用至車號異動通知，可隨交接人員變更。</small></section><section><div class="bar"><h2 style="margin:0">資料備份</h2><span class="spacer"></span><button id="export">匯出備份</button><button id="import">還原備份</button><input id="file" type="file" accept=".json,application/json" hidden></div><p><small>資料僅儲存在此瀏覽器，沒有雲端同步。每次異動後請定期匯出 JSON 備份。關閉工具時不會執行排程，下次開啟會依台北時間補結算所有已結束月份。</small></p></section></main>
+.roster-preview{max-height:30vh;overflow:auto;margin:10px 0;overflow-wrap:anywhere}
+.roster-preview ul{margin:6px 0;padding-inline-start:22px}
+</style></head><body><main><header><div><h1>同仁停車</h1><small>停車月報 · 2026/12 起 · v8.5</small></div><a class="toolbox-link" href="/">工具箱</a></header><div id="msg" role="status"></div><nav class="workflow-nav" aria-label="每月作業流程"><a href="#step1"><span>1</span>確認月份</a><a href="#step2"><span>2</span>編輯人員</a><a href="#step3"><span>3</span>複製工作表</a><a href="#step4"><span>4</span>通知相關單位</a></nav><section id="step1" class="workflow-step"><h2 class="step-title"><span class="step-num">1</span>確認月份</h2><div class="month-row"><div class="bar"><button id="prev" aria-label="上個月">‹</button><input type="month" id="month" min="2026-12" aria-label="選擇月份"><button id="next" aria-label="下個月">›</button></div></div><div class="bar"><strong id="status"></strong><small id="detail"></small><span class="spacer"></span></div><p id="notice" class="muted" style="margin:8px 0 0"></p><div class="stats" style="margin-top:12px"><div><small>繳費人數</small><b id="count"></b></div><div><small>有效車輛</small><b id="cars"></b></div><div><small>員工負擔</small><b id="total"></b></div></div></section><section id="step2" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">2</span>編輯人員</h2><span class="spacer"></span><button id="correct" hidden>補正本月</button><input id="search" placeholder="搜尋姓名、車牌" aria-label="搜尋"><button type="button" id="pasteRoster">貼上名冊</button><button class="primary" id="add">＋ 新增人員</button></div><p class="muted order-help" id="orderHelp"></p><div id="list" style="margin-top:12px" class="people-scroll"></div></section><section id="step3" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">3</span>複製工作表資料</h2><span class="spacer"></span><button id="settle">立即結算</button><button id="copyReport" class="primary">一鍵複製工作表</button><button id="downloadXlsx">下載 Excel（含合併）</button><button id="downloadTsv">下載純文字 TSV</button></div><p class="muted" id="reportNote"></p><p class="step-desc">確認資料即可直接複製完整工作表，不需先結算或修改人員。到 <span id="sheetLabel">Google 試算表</span><a class="sheet-link" id="sheetLink" hidden target="_blank" rel="noopener noreferrer">Google 試算表</a> 新增或開啟該月份工作表，從 A1 貼上。</p><details><summary>預覽 Google Sheets 報表</summary><div id="preview" style="margin-top:10px"></div></details><p><small>依照更新後的 2026/12 月報表重建，下方只列當月有效車號。複製後貼到空白工作表 A1；若 Google Sheets 忽略剪貼簿格式或合併，請匯入 Excel 並選擇插入新工作表。欄寬與合併範圍依可讀取的原表結構推定。</small></p></section><section id="step4" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">4</span>通知人資及停車管理處</h2><span class="spacer"></span><button id="copyHR" class="primary">複製通知文字</button><button id="notify">標記已通知</button></div><p class="step-desc">已有當月網址即可直接複製訊息；尚未建立工作表時，請先貼上網址。</p><div class="pair"><label>工作表網址<input id="url" type="url" placeholder="貼上該月份 Google Sheets 網址（含 gid）"><button type="button" id="pasteUrl" style="margin-top:6px">貼上剪貼簿網址</button><small style="display:block;margin-top:4px">每月只需設定一次；新增分頁後請更新網址。</small></label><label>本月異動<select id="hrChange"><option value="auto">自動比較</option><option value="有">有異動</option><option value="無">無異動</option></select></label></div><div id="hrPreview" style="overflow-wrap:anywhere;white-space:pre-wrap"></div><small id="hrHint"></small><hr><div class="bar"><h3 style="margin:0;font-size:15px">停車管理處｜車號異動通知</h3><span class="spacer"></span><button id="copyParking" class="primary">複製車號異動通知</button></div><p class="step-desc" id="parkingHint"></p><div id="parkingPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f3;border:1px solid #dfe5df;border-radius:8px;padding:12px"></div></section><section id="settings"><h2>設定</h2><div class="bar"><label style="flex:1">停車管理處通知署名<input id="signature" maxlength="100" placeholder="例如：庶務組長"></label><button id="saveSignature" type="button">儲存署名</button></div><small>署名會套用至車號異動通知，可隨交接人員變更。</small></section><section><div class="bar"><h2 style="margin:0">資料備份</h2><span class="spacer"></span><button id="export">匯出備份</button><button id="import">還原備份</button><input id="file" type="file" accept=".json,application/json" hidden></div><p><small>資料僅儲存在此瀏覽器，沒有雲端同步。每次異動後請定期匯出 JSON 備份。關閉工具時不會執行排程，下次開啟會依台北時間補結算所有已結束月份。</small></p></section></main>
 <dialog id="edit"><form id="form"><h2 id="heading">編輯人員</h2><div class="pair"><label>中文本名<input id="name" required maxlength="80"></label><label>英文名（選填）<input id="english" maxlength="80"></label></div><label>部門<input id="dept" required maxlength="40"></label><small>姓名、英文名、部門為全域基本資料，修改後所有月份同步。</small><fieldset id="monthlyFields" style="border:0;padding:0;margin:12px 0 0;min-width:0"><label>車牌（可先留空）</label><div id="plates"></div><button type="button" id="addPlate">＋ 新增車牌</button><small>車牌保留於人員資料；僅當月收費中的車牌列入報表及管理處名單，同一人只收一筆月費。</small><hr><label>收費類型<select id="rate"><option value="normal">一般月費 $2,000</option><option value="manager">跨店主管優惠 $1,000（減 $1,000）</option><option value="special">特殊價格 $1,000（非跨店主管）</option></select></label><div class="pair"><label>開始收費月份<input type="month" id="start" min="2026-12"></label><label>無限期停止月份<input type="month" id="stop" min="2026-12"></label></div><small>留空＝不限制。復職時選擇復職月份，清除停止月份，套用至該月及以後。</small><label>期間暫停（含起訖月）</label><div id="pauses"></div><button type="button" id="addPause">＋ 新增暫停期間</button><hr><label>每月收費／車牌異動範圍<select id="scope"><option value="">請選擇</option><option value="single">僅修改所選月份</option><option value="future">所選月份及以後</option></select></label><label id="singleBox" hidden>單月收費<select id="singleActive"><option value="yes">正常收費</option><option value="no">不收費</option></select></label><p id="price"></p></fieldset><small id="profileOnlyHint" hidden>此月份已結算，仍可修改全域基本資料；如需修改收費或車牌，請先進入補正模式。</small><div class="bar"><button type="button" id="cancel">取消</button><span class="spacer"></span><button class="primary">儲存</button></div></form></dialog>
 <dialog id="manual"><h2>手動複製</h2><p>瀏覽器限制剪貼簿權限，請選取以下內容並複製。</p><textarea id="manualText" rows="12" readonly></textarea><button id="manualClose">關閉</button></dialog>
+<dialog id="rosterDialog" aria-labelledby="rosterTitle">
+  <h2 id="rosterTitle">貼上名冊</h2>
+  <p id="rosterTarget"></p>
+  <label>停車月報（含人員及車牌表）
+    <textarea id="rosterText" rows="8" spellcheck="false"></textarea>
+  </label>
+  <div id="rosterPreview" class="roster-preview" role="status"></div>
+  <div class="bar">
+    <button type="button" id="rosterCancel">取消</button>
+    <span class="spacer"></span>
+    <button type="button" id="rosterCheck">預覽</button>
+    <button type="button" id="rosterSave" class="primary" disabled>儲存名冊</button>
+  </div>
+</dialog>
 <script>
 'use strict';
 const MIN='2026-12', KEY='iski-parking-lite-v5', OLDKEY='iski-parking-lite-v4';
@@ -78,6 +94,67 @@ function validatePerson(p){if(!p||typeof p.id!=='string'||!safe(p.name)||!safe(p
 function validateBaseline(base){if(!base||!Array.isArray(base.people)||!Array.isArray(base.cars))throw Error('前月比較基準不完整');for(const p of base.people)validatePerson(p);checkPeople(base.people);for(const c of base.cars)if(!c||typeof c.name!=='string'||typeof c.plate!=='string'||!safe(c.name)||!safe(c.plate))throw Error('前月車號基準錯誤')}
 function validateState(d){if(!d||![4,5].includes(d.version)||!Array.isArray(d.events)||!d.singles||!d.closed||!d.meta)throw Error('不是 v4/v5 備份');if(d.version===4)migrate(d);if(d.order!==undefined&&(!Array.isArray(d.order)||d.order.some(x=>typeof x!=='string')||new Set(d.order).size!==d.order.length))throw Error('排序資料錯誤');for(const e of d.events){if(!valid(e.month))throw Error('異動月份錯誤');validatePerson(e.person)}for(const [k,ps] of [...Object.entries(d.singles),...Object.entries(d.closed).map(([k,c])=>[k,c.people])]){if(!valid(k)||!Array.isArray(ps))throw Error('月份資料錯誤');for(const p of ps){validatePerson(p);if(![0,1000,2000].includes(p.amount))throw Error('收費金額錯誤')}checkPeople(ps)}for(const k of Object.keys(d.meta))if(!valid(k))throw Error('通知月份錯誤');if(d.baseline!==undefined)validateBaseline(d.baseline);if(d.settings!==undefined&&(!d.settings||typeof d.settings!=='object'||typeof d.settings.signature!=='string'||!d.settings.signature.trim()||d.settings.signature.length>100||/[\r\n]/.test(d.settings.signature)))throw Error('署名設定錯誤');return normalizeIdentities(d)}
 function migrate(d){function convert(p,closed){if(typeof p.english!=='string'){const m=String(p.name).trim().match(/^(\S+)(?:\s+(.+))?$/);if(m){p.name=m[1];p.english=m[2]||''}}p.special=!!p.special;p.plates=p.plates.map(x=>({value:x.value}));return p}for(const e of d.events)convert(e.person,false);for(const ps of Object.values(d.singles))for(const p of ps)convert(p,false);for(const c of Object.values(d.closed))for(const p of c.people)convert(p,true);d.version=5;return d}
+function parseRoster(text, month){
+  const rows=String(text).split(/\r?\n/).map(line=>{
+    const trimmed=line.trim();
+    return (trimmed.startsWith('|')?trimmed.replace(/^\||\|$/g,'').split('|'):line.split('\t'))
+      .map(value=>value.trim().replace(/^\*\*(.+)\*\*$/,'$1'));
+  }).filter(row=>row.some(cell=>cell&&!/^:?-+:?$/.test(cell)));
+  const header=rows.findIndex(row=>row[0]==='部門'&&row[1]==='姓名'&&row[2]==='固定金額');
+  const platesAt=rows.findIndex(row=>/停車車號/.test(row[0])&&row.slice(1).every(cell=>!cell));
+  if(header<0||platesAt<=header)throw Error('找不到「部門／姓名／固定金額」或「停車車號」表頭');
+  const title=rows.slice(0,header).map(row=>row[0].match(/^(\d{4})[/-](\d{1,2})\s*月?$/)).find(Boolean);
+  const sourceMonth=title?title[1]+'-'+title[2].padStart(2,'0'):null;
+  if(sourceMonth&&(!/^(\d{4})-(0[1-9]|1[0-2])$/.test(sourceMonth)||sourceMonth>month))throw Error('月報月份不合法或晚於匯入月份');
+  const normalize=value=>String(value??'').trim().replace(/\s+/g,' ');
+  const key=value=>normalize(value).toLowerCase();
+  const number=value=>/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value??'')?Number(value.replace(/[$,]/g,'')):NaN;
+  const people=new Map();
+  let expectedCount,expectedTotal;
+  for(const [dept,label,fee] of rows.slice(header+1,platesAt)){
+    if(dept==='人數統計'){expectedCount=number(label);continue}
+    if(dept.startsWith('本月總計金額')){expectedTotal=number(fee||label);continue}
+    if(dept.startsWith('⬇'))continue;
+    const amount=number(fee),manager=/^[⭐★]\s*/u.test(label??'');
+    const name=normalize((label??'').replace(/^[⭐★]\s*/u,''));
+    if(!dept||!name||![1000,2000].includes(amount)||manager&&amount!==1000)throw Error('人員資料不完整，或固定金額不是 1,000／2,000');
+    if(people.has(key(name)))throw Error('人員姓名重複：'+name);
+    const [native,...english]=name.split(' ');
+    people.set(key(name),{name:safe(native),english:safe(english.join(' ')),dept:safe(dept),plates:[],
+      start:month,stop:'',pauses:[],discount:manager,special:amount===1000&&!manager});
+  }
+  if(!people.size)throw Error('沒有可匯入的人員');
+  for(const [name,plate,...extra] of rows.slice(platesAt+1)){
+    if(/^姓名$/.test(name)&&/^車[號牌]/.test(plate??''))continue;
+    const person=people.get(key(name));
+    if(!person||!plate||extra.some(Boolean))throw Error('無法對應車牌列：'+name);
+    person.plates.push({value:safe(plate).toUpperCase()});
+  }
+  const list=[...people.values()];
+  checkPeople(list);
+  const summary=stat(list.map(person=>material(person,month)));
+  if(expectedCount!==undefined&&expectedCount!==summary.count)throw Error('人數統計和名冊不符');
+  if(expectedTotal!==undefined&&expectedTotal!==summary.total)throw Error('總計金額和名冊不符');
+  return {list,summary,sourceMonth};
+}
+
+function ensureRosterImport(state,month){
+  if(!valid(month)||state.closed[month])throw Error('請切換到尚未結算的月份');
+  if(occurrences(state).length)throw Error('已有名冊，請直接編輯人員，避免覆蓋現有設定');
+}
+
+function importRoster(state,month,parsed,createId){
+  ensureRosterImport(state,month);
+  const next=clone(state);
+  next.events=parsed.list.map(person=>({month,person:{...clone(person),id:createId()}}));
+  if(!next.baseline&&month===MIN&&parsed.sourceMonth===shift(MIN,-1)){
+    const people=next.events.map(event=>event.person);
+    next.baseline={people:clone(people),cars:activeCars(people.map(person=>material(person,month)))};
+  }
+  markChangedNotifications(state,next);
+  return validateState(next);
+}
+
 // UI
 const $=id=>document.getElementById(id);let d,month=valid(today())?today():MIN,editing=null,correct=false,storageOK=true,blocked=false;
 function msg(t,err=false){$('msg').textContent=t;$('msg').className=err?'error':''}
@@ -110,5 +187,52 @@ function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{t
 function saveMeta(){const next=clone(d),m=next.meta[month]||={};m.url=$('url').value.trim();m.flag=$('hrChange').value;persist(next);renderHR()}
 $('month').onchange=()=>selectMonth($('month').value);$('prev').onclick=()=>selectMonth(shift(month,-1));$('next').onclick=()=>selectMonth(shift(month,1));$('search').oninput=renderList;$('add').onclick=()=>openEdit();$('cancel').onclick=()=>$('edit').close();$('addPlate').onclick=()=>plateRow();$('addPause').onclick=()=>pauseRow();for(const id of ['rate','start','stop','scope','singleActive'])$(id).onchange=price;$('form').onsubmit=storePerson;
 $('settle').onclick=()=>{if(month>today()||d.closed[month])return;if(!confirm('結算 '+month+'？'+(month===today()?'本月尚未結束，提前結算會鎖定資料。':'')))return;try{const next=clone(d);snapshot(next,month);persist(next);render();msg('結算完成')}catch(e){msg(e.message,true)}};$('correct').onclick=()=>{if(correct||confirm('補正僅影響已結算的這個月，若已通知人資或停車管理處，請確認是否需重新通知。')){correct=!correct;render()}};$('copyReport').onclick=()=>{if(!blocked)copyTable(rows(month,project(d,month)))};$('downloadXlsx').onclick=()=>{if(!blocked)download('iSKI停車費_'+month+'.xlsx',xlsx(rows(month,project(d,month)),month),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};$('downloadTsv').onclick=()=>{if(!blocked)download('iSKI停車費_'+month+'.tsv',tsv(rows(month,project(d,month))),'text/tab-separated-values;charset=utf-8')};$('pasteUrl').onclick=async()=>{try{const text=(await navigator.clipboard.readText()).trim();if(!validUrl(text)){msg('剪貼簿不是含 gid 的 Google Sheets 工作表網址',true);return}$('url').value=text;saveMeta();msg('已儲存 '+month+' 工作表網址')}catch{$('url').focus();msg('請在網址欄按 Ctrl+V 或 Command+V 貼上網址')}};$('url').onchange=saveMeta;$('hrChange').onchange=saveMeta;$('copyHR').onclick=()=>{if(blocked)return;saveMeta();const h=hr();if(!validUrl(h.url)){$('url').focus();msg('請先貼上當月工作表網址（含 gid）。',true);return}if(h.f)copy(h.text)};$('notify').onclick=()=>{if(blocked)return;saveMeta();if(!hr().f||!validUrl(hr().url)||!confirm('確認已將通知傳送給人資？'))return;const next=clone(d);const m=next.meta[month]||={};m.notified=stamp();m.renotify=false;persist(next);render()};$('copyParking').onclick=()=>{const p=parkingMessage(d,month);if(!blocked&&p.changed)copy(p.text)};$('saveSignature').onclick=()=>{try{const signature=$('signature').value.trim();if(!signature||signature.length>100||/[\r\n]/.test(signature))throw Error('請輸入有效署名');const next=clone(d);next.settings={...(next.settings||{}),signature};persist(next);renderParking();if(storageOK)msg('已儲存署名')}catch(e){msg(e.message,true)}};$('manualClose').onclick=()=>$('manual').close();$('export').onclick=()=>download('iSKI-parking-backup-'+today()+'.json',JSON.stringify(d,null,2),'application/json');$('import').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{const next=validateState(JSON.parse(await f.text()));if(!confirm('還原會取代此瀏覽器現有資料，確定繼續？'))return;catchup(next,today());blocked=false;persist(next);correct=false;render();if(storageOK)msg('已還原備份')}catch(e){msg('無法還原：'+e.message,true)}finally{$('file').value=''}};
+let rosterDraft=null;
+function checkRosterTarget(){
+  if(blocked)throw Error('原資料無法讀取，請先還原備份');
+  ensureRosterImport(d,month);
+}
+function rosterResult(text){
+  $('rosterPreview').textContent=text;
+  $('rosterSave').disabled=!rosterDraft;
+}
+$('pasteRoster').onclick=()=>{
+  try{checkRosterTarget()}catch(e){msg(e.message,true);return}
+  rosterDraft=null;
+  $('rosterText').value='';
+  $('rosterTarget').textContent='生效月份：'+month+'（之後月份沿用）';
+  rosterResult('');
+  $('rosterDialog').showModal();
+};
+$('rosterCancel').onclick=()=>$('rosterDialog').close();
+$('rosterDialog').onclose=()=>{rosterDraft=null;$('rosterText').value='';rosterResult('')};
+$('rosterText').oninput=()=>{rosterDraft=null;rosterResult('')};
+$('rosterCheck').onclick=()=>{
+  rosterDraft=null;
+  try{
+    checkRosterTarget();
+    rosterDraft=parseRoster($('rosterText').value,month);
+    const {summary,list}=rosterDraft;
+    rosterResult(summary.count+' 人／'+summary.cars+' 輛／$'+summary.total.toLocaleString('zh-TW'));
+    const entries=document.createElement('ul');
+    for(const person of list){
+      const item=document.createElement('li');
+      item.textContent=fullName(person)+' · '+(person.plates.map(plate=>plate.value).join('、')||'未登記車牌');
+      entries.append(item);
+    }
+    $('rosterPreview').append(entries);
+  }catch(e){rosterResult(e.message)}
+};
+$('rosterSave').onclick=()=>{
+  if(!rosterDraft)return;
+  try{
+    checkRosterTarget();
+    persist(importRoster(d,month,rosterDraft,()=>globalThis.crypto.randomUUID()));
+    $('rosterDialog').close();
+    render();
+    if(storageOK)msg('已儲存名冊，後續月份會自動沿用');
+  }catch(e){rosterDraft=null;rosterResult(e.message)}
+};
+
 init();render();function auto(){if($('edit').open)return;try{const next=clone(d),n=catchup(next,today());if(n){persist(next);render();if(storageOK)msg('已自動補結算 '+n+' 個月份')}}catch(e){msg('自動結算失敗：'+e.message,true)}}setInterval(auto,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)auto()});window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){if($('edit').open){$('edit').close();msg('另一分頁已修改資料，請重新編輯。',true)}try{d=validateState(JSON.parse(e.newValue));correct=false;render()}catch{msg('另一分頁的資料無法讀取',true)}}});
 </script></body></html>
