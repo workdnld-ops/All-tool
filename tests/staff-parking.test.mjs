@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../apps/staff-parking/index.html', import.met
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1].split('// UI')[0];
 const model = runInNewContext(script + `
   let d;
-  ({ fresh, validateState, project, stat, carDiff, parkingMessage, snapshot, parseRoster, importRoster,
+  ({ fresh, validateState, project, stat, carDiff, parkingMessage, snapshot, parseRoster, importRoster, savePersonEdit,
     tsv, xlsx, rowsFor(state, month) { d = state; return rows(month, project(d, month)); } });
 `, { Blob, TextEncoder });
 
@@ -98,4 +98,50 @@ test('pasted roster rejects mismatched names, totals, duplicate plates, and futu
     [tsvRoster.replace('TEST-02', 'TEST-01'), /車牌重複/],
     [tsvRoster.replace('2026/11', '2027/01'), /晚於匯入月份/],
   ]) assert.throws(() => model.parseRoster(input, month), error);
+});
+
+const january = '2027-01';
+const rosterIds = (state, month) => Array.from(model.project(state, month), p => p.id);
+function rosterState() {
+  return { ...model.fresh(), events: ['A', 'B', 'C'].map(id => ({ month, person: person(id) })) };
+}
+
+test('replacing a recurring entry does not move a person in an existing roster without an explicit order', () => {
+  const state = rosterState();
+  const previous = model.project(state, month)[0];
+  const edited = model.savePersonEdit(state, month, person('A', { special: true, plates: [{ value: 'NEW-A' }] }), {
+    previous, scope: 'future',
+  });
+  assert.deepEqual(rosterIds(edited, month), ['A', 'B', 'C']);
+  assert.deepEqual(rosterIds(edited, january), ['A', 'B', 'C']);
+  assert.deepEqual(rosterIds(model.validateState(JSON.parse(JSON.stringify(edited))), month), ['A', 'B', 'C']);
+  assert.equal(model.project(edited, month)[0].amount, 1000);
+  assert.equal(model.project(state, month)[0].plates[0].value, 'TEST-A');
+});
+
+test('a single-month correction and a profile rename preserve the explicitly arranged order', () => {
+  const state = rosterState();
+  state.order = ['C', 'A', 'B'];
+  const before = model.project(state, month)[0];
+  const single = model.savePersonEdit(state, month, person('C', { name: 'Renamed' }), {
+    previous: before, scope: 'single', active: false,
+  });
+  assert.deepEqual(rosterIds(single, month), state.order);
+  assert.equal(model.project(single, month)[0].amount, 0);
+  assert.equal(model.project(single, january)[0].name, 'Renamed');
+  model.snapshot(single, month);
+  const closed = model.savePersonEdit(single, month, person('C', { name: 'Again' }), {
+    previous: model.project(single, month)[0], scope: 'single', correct: true,
+  });
+  assert.deepEqual(rosterIds(closed, month), state.order);
+  assert.equal(model.project(closed, month)[0].name, 'Again');
+});
+
+test('new people are appended instead of reshuffling existing people when added to an earlier month', () => {
+  const state = rosterState();
+  state.events[0].month = january;
+  state.order = ['A', 'B', 'C'];
+  const added = model.savePersonEdit(state, month, person('D'), { scope: 'future' });
+  assert.deepEqual(rosterIds(added, month), ['B', 'C', 'D']);
+  assert.deepEqual(rosterIds(added, january), ['A', 'B', 'C', 'D']);
 });
