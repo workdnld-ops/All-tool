@@ -11,7 +11,8 @@ main{max-width:1240px}.people-scroll{overflow-x:auto;border:1px solid #dfe5df;bo
 .sheet-link[hidden]{display:none}
 .roster-preview{max-height:30vh;overflow:auto;margin:10px 0;overflow-wrap:anywhere}
 .roster-preview ul{margin:6px 0;padding-inline-start:22px}
-</style></head><body><main><header><div><h1>同仁停車</h1><small>停車月報 · 2026/12 起 · v8.5</small></div><a class="toolbox-link" href="/">工具箱</a></header><div id="msg" role="status"></div><nav class="workflow-nav" aria-label="每月作業流程"><a href="#step1"><span>1</span>確認月份</a><a href="#step2"><span>2</span>編輯人員</a><a href="#step3"><span>3</span>複製工作表</a><a href="#step4"><span>4</span>通知相關單位</a></nav><section id="step1" class="workflow-step"><h2 class="step-title"><span class="step-num">1</span>確認月份</h2><div class="month-row"><div class="bar"><button id="prev" aria-label="上個月">‹</button><input type="month" id="month" min="2026-12" aria-label="選擇月份"><button id="next" aria-label="下個月">›</button></div></div><div class="bar"><strong id="status"></strong><small id="detail"></small><span class="spacer"></span></div><p id="notice" class="muted" style="margin:8px 0 0"></p><div class="stats" style="margin-top:12px"><div><small>繳費人數</small><b id="count"></b></div><div><small>有效車輛</small><b id="cars"></b></div><div><small>員工負擔</small><b id="total"></b></div></div></section><section id="step2" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">2</span>編輯人員</h2><span class="spacer"></span><button id="correct" hidden>補正本月</button><input id="search" placeholder="搜尋姓名、車牌" aria-label="搜尋"><button type="button" id="pasteRoster">貼上名冊</button><button class="primary" id="add">＋ 新增人員</button></div><p class="muted order-help" id="orderHelp"></p><div id="list" style="margin-top:12px" class="people-scroll"></div></section><section id="step3" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">3</span>複製工作表資料</h2><span class="spacer"></span><button id="settle">立即結算</button><button id="copyReport" class="primary">一鍵複製工作表</button><button id="downloadXlsx">下載 Excel（含合併）</button><button id="downloadTsv">下載純文字 TSV</button></div><p class="muted" id="reportNote"></p><p class="step-desc">確認資料即可直接複製完整工作表，不需先結算或修改人員。到 <span id="sheetLabel">Google 試算表</span><a class="sheet-link" id="sheetLink" hidden target="_blank" rel="noopener noreferrer">Google 試算表</a> 新增或開啟該月份工作表，從 A1 貼上。</p><details><summary>預覽 Google Sheets 報表</summary><div id="preview" style="margin-top:10px"></div></details><p><small>依照更新後的 2026/12 月報表重建，下方只列當月有效車號。複製後貼到空白工作表 A1；若 Google Sheets 忽略剪貼簿格式或合併，請匯入 Excel 並選擇插入新工作表。欄寬與合併範圍依可讀取的原表結構推定。</small></p></section><section id="step4" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">4</span>通知人資及停車管理處</h2><span class="spacer"></span><button id="copyHR" class="primary">複製通知文字</button><button id="notify">標記已通知</button></div><p class="step-desc">已有當月網址即可直接複製訊息；尚未建立工作表時，請先貼上網址。</p><div class="pair"><label>工作表網址<input id="url" type="url" placeholder="貼上該月份 Google Sheets 網址（含 gid）"><button type="button" id="pasteUrl" style="margin-top:6px">貼上剪貼簿網址</button><small style="display:block;margin-top:4px">每月只需設定一次；新增分頁後請更新網址。</small></label><label>本月異動<select id="hrChange"><option value="auto">自動比較</option><option value="有">有異動</option><option value="無">無異動</option></select></label></div><div id="hrPreview" style="overflow-wrap:anywhere;white-space:pre-wrap"></div><small id="hrHint"></small><hr><div class="bar"><h3 style="margin:0;font-size:15px">停車管理處｜車號異動通知</h3><span class="spacer"></span><button id="copyParking" class="primary">複製車號異動通知</button></div><p class="step-desc" id="parkingHint"></p><div id="parkingPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f3;border:1px solid #dfe5df;border-radius:8px;padding:12px"></div></section><section id="settings"><h2>設定</h2><div class="bar"><label style="flex:1">停車管理處通知署名<input id="signature" maxlength="100" placeholder="例如：庶務組長"></label><button id="saveSignature" type="button">儲存署名</button></div><small>署名會套用至車號異動通知，可隨交接人員變更。</small></section><section><div class="bar"><h2 style="margin:0">資料備份</h2><span class="spacer"></span><button id="export">匯出備份</button><button id="import">還原備份</button><input id="file" type="file" accept=".json,application/json" hidden></div><p><small>資料僅儲存在此瀏覽器，沒有雲端同步。每次異動後請定期匯出 JSON 備份。關閉工具時不會執行排程，下次開啟會依台北時間補結算所有已結束月份。</small></p></section></main>
+.sync-bar{margin:0 0 12px}.sync-bar small{flex:1 1 180px}.sync-bar button[hidden]{display:none}
+</style></head><body><main><header><div><h1>同仁停車</h1><small>停車月報 · 2026/12 起 · v8.6</small></div><a class="toolbox-link" href="/">工具箱</a></header><div class="bar sync-bar"><small id="syncStatus" role="status">正在讀取共用資料</small><span class="spacer"></span><button type="button" id="syncRefresh">重新同步</button><button type="button" id="syncUpload" hidden>上傳本機資料</button></div><div id="msg" role="status"></div><nav class="workflow-nav" aria-label="每月作業流程"><a href="#step1"><span>1</span>確認月份</a><a href="#step2"><span>2</span>編輯人員</a><a href="#step3"><span>3</span>複製工作表</a><a href="#step4"><span>4</span>通知相關單位</a></nav><section id="step1" class="workflow-step"><h2 class="step-title"><span class="step-num">1</span>確認月份</h2><div class="month-row"><div class="bar"><button id="prev" aria-label="上個月">‹</button><input type="month" id="month" min="2026-12" aria-label="選擇月份"><button id="next" aria-label="下個月">›</button></div></div><div class="bar"><strong id="status"></strong><small id="detail"></small><span class="spacer"></span></div><p id="notice" class="muted" style="margin:8px 0 0"></p><div class="stats" style="margin-top:12px"><div><small>繳費人數</small><b id="count"></b></div><div><small>有效車輛</small><b id="cars"></b></div><div><small>員工負擔</small><b id="total"></b></div></div></section><section id="step2" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">2</span>編輯人員</h2><span class="spacer"></span><button id="correct" hidden>補正本月</button><input id="search" placeholder="搜尋姓名、車牌" aria-label="搜尋"><button type="button" id="pasteRoster">貼上名冊</button><button class="primary" id="add">＋ 新增人員</button></div><p class="muted order-help" id="orderHelp"></p><div id="list" style="margin-top:12px" class="people-scroll"></div></section><section id="step3" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">3</span>複製工作表資料</h2><span class="spacer"></span><button id="settle">立即結算</button><button id="copyReport" class="primary">一鍵複製工作表</button><button id="downloadXlsx">下載 Excel（含合併）</button><button id="downloadTsv">下載純文字 TSV</button></div><p class="muted" id="reportNote"></p><p class="step-desc">確認資料即可直接複製完整工作表，不需先結算或修改人員。到 <span id="sheetLabel">Google 試算表</span><a class="sheet-link" id="sheetLink" hidden target="_blank" rel="noopener noreferrer">Google 試算表</a> 新增或開啟該月份工作表，從 A1 貼上。</p><details><summary>預覽 Google Sheets 報表</summary><div id="preview" style="margin-top:10px"></div></details><p><small>依照更新後的 2026/12 月報表重建，下方只列當月有效車號。複製後貼到空白工作表 A1；若 Google Sheets 忽略剪貼簿格式或合併，請匯入 Excel 並選擇插入新工作表。欄寬與合併範圍依可讀取的原表結構推定。</small></p></section><section id="step4" class="workflow-step"><div class="bar"><h2 class="step-title"><span class="step-num">4</span>通知人資及停車管理處</h2><span class="spacer"></span><button id="copyHR" class="primary">複製通知文字</button><button id="notify">標記已通知</button></div><p class="step-desc">已有當月網址即可直接複製訊息；尚未建立工作表時，請先貼上網址。</p><div class="pair"><label>工作表網址<input id="url" type="url" placeholder="貼上該月份 Google Sheets 網址（含 gid）"><button type="button" id="pasteUrl" style="margin-top:6px">貼上剪貼簿網址</button><small style="display:block;margin-top:4px">每月只需設定一次；新增分頁後請更新網址。</small></label><label>本月異動<select id="hrChange"><option value="auto">自動比較</option><option value="有">有異動</option><option value="無">無異動</option></select></label></div><div id="hrPreview" style="overflow-wrap:anywhere;white-space:pre-wrap"></div><small id="hrHint"></small><hr><div class="bar"><h3 style="margin:0;font-size:15px">停車管理處｜車號異動通知</h3><span class="spacer"></span><button id="copyParking" class="primary">複製車號異動通知</button></div><p class="step-desc" id="parkingHint"></p><div id="parkingPreview" style="white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f5f3;border:1px solid #dfe5df;border-radius:8px;padding:12px"></div></section><section id="settings"><h2>設定</h2><div class="bar"><label style="flex:1">停車管理處通知署名<input id="signature" maxlength="100" placeholder="例如：庶務組長"></label><button id="saveSignature" type="button">儲存署名</button></div><small>署名會套用至車號異動通知，可隨交接人員變更。</small></section><section><div class="bar"><h2 style="margin:0">資料備份</h2><span class="spacer"></span><button id="exportLocal" hidden>匯出舊本機資料</button><button id="export">匯出備份</button><button id="import">還原備份</button><input id="file" type="file" accept=".json,application/json" hidden></div><p><small>資料隨工具箱登入共用，請定期匯出 JSON 備份。無法連線時可查看已載入的資料，但不能編輯。關閉工具時不會執行排程，下次開啟會依台北時間補結算所有已結束月份。</small></p></section></main>
 <dialog id="edit"><form id="form"><h2 id="heading">編輯人員</h2><div class="pair"><label>中文本名<input id="name" required maxlength="80"></label><label>英文名（選填）<input id="english" maxlength="80"></label></div><label>部門<input id="dept" required maxlength="40"></label><small>姓名、英文名、部門為全域基本資料，修改後所有月份同步。</small><fieldset id="monthlyFields" style="border:0;padding:0;margin:12px 0 0;min-width:0"><label>車牌（可先留空）</label><div id="plates"></div><button type="button" id="addPlate">＋ 新增車牌</button><small>車牌保留於人員資料；僅當月收費中的車牌列入報表及管理處名單，同一人只收一筆月費。</small><hr><label>收費類型<select id="rate"><option value="normal">一般月費 $2,000</option><option value="manager">跨店主管優惠 $1,000（減 $1,000）</option><option value="special">特殊價格 $1,000（非跨店主管）</option></select></label><div class="pair"><label>開始收費月份<input type="month" id="start" min="2026-12"></label><label>無限期停止月份<input type="month" id="stop" min="2026-12"></label></div><small>留空＝不限制。復職時選擇復職月份，清除停止月份，套用至該月及以後。</small><label>期間暫停（含起訖月）</label><div id="pauses"></div><button type="button" id="addPause">＋ 新增暫停期間</button><hr><label>每月收費／車牌異動範圍<select id="scope"><option value="">請選擇</option><option value="single">僅修改所選月份</option><option value="future">所選月份及以後</option></select></label><label id="singleBox" hidden>單月收費<select id="singleActive"><option value="yes">正常收費</option><option value="no">不收費</option></select></label><p id="price"></p></fieldset><small id="profileOnlyHint" hidden>此月份已結算，仍可修改全域基本資料；如需修改收費或車牌，請先進入補正模式。</small><div class="bar"><button type="button" id="cancel">取消</button><span class="spacer"></span><button class="primary">儲存</button></div></form></dialog>
 <dialog id="manual"><h2>手動複製</h2><p>瀏覽器限制剪貼簿權限，請選取以下內容並複製。</p><textarea id="manualText" rows="12" readonly></textarea><button id="manualClose">關閉</button></dialog>
 <dialog id="rosterDialog" aria-labelledby="rosterTitle">
@@ -156,40 +157,191 @@ function importRoster(state,month,parsed,createId){
 }
 
 // UI
-const $=id=>document.getElementById(id);let d,month=valid(today())?today():MIN,editing=null,correct=false,storageOK=true,blocked=false;
+const $=id=>document.getElementById(id);
+const SYNC_URL='/api/staff-parking', CACHE_KEY=KEY+'-cloud-cache';
+let d=fresh(),legacy=null,month=valid(today())?today():MIN,editing=null,correct=false,storageOK=true;
+let mode='loading',revision=0,saving=false,reading=false;
 function msg(t,err=false){$('msg').textContent=t;$('msg').className=err?'error':''}
-function persist(next){if(blocked)throw Error('原資料無法讀取，請先還原備份');try{localStorage.setItem(KEY,JSON.stringify(next));storageOK=true}catch(e){storageOK=false;msg('本機儲存失敗，請立即匯出備份。',true)}d=next}
-function init(){try{let raw=localStorage.getItem(KEY)||localStorage.getItem(OLDKEY);d=raw?validateState(JSON.parse(raw)):normalizeIdentities(fresh())}catch(e){try{if(localStorage.getItem(KEY)||localStorage.getItem(OLDKEY))throw e}catch(e2){msg('原資料無法讀取，請還原備份。為避免覆蓋，暫不儲存。',true);storageOK=false;blocked=true;d=fresh();return}storageOK=false;d=fresh()}try{const x=clone(d),n=catchup(x,today());persist(x);if(n)msg('已自動補結算 '+n+' 個月份')}catch(e){msg(e.message,true)}}
+const cloudReady=()=>mode==='ready'&&!saving;
+const cloudError=()=>mode==='conflict'?'另一裝置已更新，請重新同步再修改':'目前無法儲存，請先重新同步';
+function hasData(state){
+  return occurrences(state).length>0||Object.keys(state.meta).length>0||!!state.baseline||!!state.settings;
+}
+function paintSync(){
+  const labels={loading:'正在讀取共用資料',ready:revision===0?'雲端尚無資料':'已與其他裝置同步',migration:'發現舊本機資料，尚未上傳',offline:'無法連線 · 目前唯讀',conflict:'有其他裝置更新 · 請重新同步'};
+  $('syncStatus').textContent=saving?'正在儲存共用資料':labels[mode];
+  $('syncRefresh').disabled=saving||reading;
+  $('syncUpload').hidden=mode!=='migration';
+  $('syncUpload').disabled=saving||reading;
+  $('exportLocal').hidden=!legacy;
+  for(const id of ['pasteRoster','settle','saveSignature','notify','url','pasteUrl','hrChange','import'])$(id).disabled=!cloudReady();
+  $('add').disabled=!cloudReady()||!!d.closed[month]&&!correct;
+  $('correct').disabled=!cloudReady();
+  if(cloudReady()){
+    const h=hr();
+    $('notify').disabled=!h.f||!validUrl(h.url);
+  }
+}
+function readCache(key){try{return localStorage.getItem(key)}catch{return null}}
+function cacheCloud(){
+  try{localStorage.setItem(CACHE_KEY,JSON.stringify({revision,state:d}))}catch{ /* Cloud copy is already saved. */ }
+}
+async function syncRequest(options={}){
+  return fetch(SYNC_URL,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(10000),...options});
+}
+async function persist(next,{adopt=false}={}){
+  if(saving||reading||!(mode==='ready'||adopt&&mode==='migration'))throw Error(cloudError());
+  saving=true;
+  paintSync();
+  try{
+    const response=await syncRequest({method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,state:next})});
+    if(response.status===409){mode='conflict';throw Error(cloudError())}
+    if(!response.ok){
+      if(response.status===400||response.status===413)throw Error('資料格式錯誤或備份太大，未儲存');
+      mode='offline';
+      throw Error(cloudError());
+    }
+    const saved=await response.json();
+    if(saved.revision!==revision+1)throw Error('無法確認是否已儲存，請重新同步');
+    revision=saved.revision;d=next;mode='ready';cacheCloud();
+  }catch(error){
+    if(error instanceof TypeError||error.name==='TimeoutError'||error.name==='SyntaxError')mode='offline';
+    throw Error(mode==='offline'?cloudError():error.message);
+  }finally{saving=false;paintSync()}
+}
+async function refreshCloud({manual=false}={}){
+  if(saving||reading||$('edit').open||$('rosterDialog').open||(!manual&&mode==='conflict'))return;
+  reading=true;
+  paintSync();
+  let changed=false;
+  try{
+    const response=await syncRequest();
+    if(!response.ok)throw Error('unavailable');
+    const data=await response.json();
+    if(!Number.isSafeInteger(data.revision)||data.revision<0||(data.revision===0)!==(data.state===null))throw Error('invalid');
+    if(data.revision>0&&(data.revision!==revision||mode!=='ready')){
+      d=validateState(data.state);revision=data.revision;correct=false;changed=true;cacheCloud();
+    }else if(data.revision===0&&revision>0){
+      // A restored or empty database must not silently re-upload this device's cached state.
+      revision=0;
+    }
+    mode=data.revision===0&&hasData(d)?'migration':'ready';
+    if(manual)msg(mode==='migration'?'雲端尚未建檔，可上傳本機資料':'已讀取共用資料');
+  }catch{
+    mode='offline';
+    if(manual)msg('無法讀取雲端，請確認連線和登入狀態',true);
+  }finally{
+    reading=false;
+    if(changed||manual||mode==='offline'||!revision)render();else {paintSync();renderList()}
+  }
+  if(cloudReady())await auto();
+}
+function init(){
+  const raw=readCache(KEY)||readCache(OLDKEY);
+  if(raw){try{const local=validateState(JSON.parse(raw));if(hasData(local))legacy=local}catch{ /* Leave the original backup untouched. */ }}
+  try{
+    const cache=JSON.parse(readCache(CACHE_KEY));
+    if(cache&&Number.isSafeInteger(cache.revision)&&cache.revision>0){d=validateState(cache.state);revision=cache.revision}
+    else if(legacy)d=clone(legacy);
+  }catch{if(legacy)d=clone(legacy)}
+  render();
+  refreshCloud();
+}
 const labels={active:'正常收費',pending:'等待開始',stopped:'停止收費',paused:'期間暫停',exception:'單月不收費'};
 function metadata(){return d.meta[month]||{}}
 function changeFlag(){const prev=previousPeople(d,month),cur=project(d,month),cars=carDiff(d,month);return sig(cur)===sig(prev)&&!cars.added.length&&!cars.removed.length?'無':'有'}
 function hr(){const m=metadata(),f=m.flag&&m.flag!=='auto'?m.flag:changeFlag(),url=m.url||'';return {f,url,text:'您好，以下是'+Number(month.slice(5))+'月份台北停車資料，本月'+(f||'［有/無］')+'異動。'+(url||'［網址］')}}
-function render(){const ps=project(d,month),s=stat(ps),c=d.closed[month],m=metadata(),future=month>today();$('month').value=month;$('prev').disabled=month===MIN;$('next').disabled=month==='2099-12';$('status').textContent=c?'已結算':future?'未來月份預覽':'尚未結算';$('detail').textContent=c?'結算時間：'+c.at:'預計 '+shift(month,1)+'/01 結算';$('notice').textContent=(correct?'補正模式：僅修改此月，儲存後重新產生正式資料。':c?'已結算月份的收費與車牌資料不受未來設定影響；姓名、英文名、部門及順序採全域設定。':'日常修改只存本機，未來月份可提前設定。')+(m.notified?'　已通知人資：'+m.notified:'')+(m.renotify?'　補正後請重新通知人資。':'');$('count').textContent=s.count+' 人';$('cars').textContent=s.cars+' 輛';$('total').textContent='$'+s.total.toLocaleString();$('settle').hidden=!!c||future;$('correct').hidden=!c;$('correct').textContent=correct?'結束補正':'補正本月';$('add').disabled=!!c&&!correct;$('copyReport').disabled=blocked;$('downloadTsv').disabled=blocked;$('downloadXlsx').disabled=blocked;$('reportNote').textContent=c?'已結算，可直接複製至工作表。':future?'未來月份預覽：可直接複製或下載，不會提前結算。':'可直接複製或下載，不需編輯人員或先結算；次月 1 日自動補結算。';$('url').value=m.url||'';$('hrChange').value=m.flag||'auto';$('signature').value=d.settings?.signature??DEFAULT_SIGNATURE;renderHR();renderList();renderTable()}
-function renderHR(){const h=hr();const workbook=[h.url,...Object.values(d.meta).map(m=>m?.url)].find(validUrl);$('sheetLink').hidden=!workbook;$('sheetLabel').hidden=!!workbook;if(workbook)$('sheetLink').href=workbook;else $('sheetLink').removeAttribute('href');$('hrPreview').textContent=h.text;$('hrHint').textContent=!validUrl(h.url)?'建立工作表後，貼上該月份網址（含 gid），即可複製通知。':'可直接複製，不需先結算；傳送後請手動標記。';$('copyHR').disabled=blocked;$('notify').disabled=blocked||!h.f||!validUrl(h.url);renderParking()}
-function renderParking(){const p=parkingMessage(d,month);$('parkingPreview').textContent=p.changed?p.text:'本月車號無異動，不需通知停車管理處。';$('copyParking').disabled=blocked||!p.changed;$('parkingHint').textContent='比較 '+shift(month,-1).replace('-','/')+' 與 '+month.replace('-','/')+' 有效車號：新增 '+p.added.length+' 輛、移除 '+p.removed.length+' 輛。'+(d.closed[month]?'':'（目前為預覽，可提前通知；請先確認資料。）');}
+function render(){const ps=project(d,month),s=stat(ps),c=d.closed[month],m=metadata(),future=month>today();$('month').value=month;$('prev').disabled=month===MIN;$('next').disabled=month==='2099-12';$('status').textContent=c?'已結算':future?'未來月份預覽':'尚未結算';$('detail').textContent=c?'結算時間：'+c.at:'預計 '+shift(month,1)+'/01 結算';$('notice').textContent=(correct?'補正模式：僅修改此月，儲存後重新產生正式資料。':c?'已結算月份的收費與車牌資料不受未來設定影響；姓名、英文名、部門及順序採全域設定。':'異動會同步到其他裝置，未來月份可提前設定。')+(m.notified?'　已通知人資：'+m.notified:'')+(m.renotify?'　補正後請重新通知人資。':'');$('count').textContent=s.count+' 人';$('cars').textContent=s.cars+' 輛';$('total').textContent='$'+s.total.toLocaleString();$('settle').hidden=!!c||future;$('correct').hidden=!c;$('correct').textContent=correct?'結束補正':'補正本月';$('add').disabled=!!c&&!correct;$('copyReport').disabled=false;$('downloadTsv').disabled=false;$('downloadXlsx').disabled=false;$('reportNote').textContent=c?'已結算，可直接複製至工作表。':future?'未來月份預覽：可直接複製或下載，不會提前結算。':'可直接複製或下載，不需編輯人員或先結算；次月 1 日自動補結算。';$('url').value=m.url||'';$('hrChange').value=m.flag||'auto';$('signature').value=d.settings?.signature??DEFAULT_SIGNATURE;renderHR();renderList();renderTable();paintSync()}
+function renderHR(){const h=hr();const workbook=[h.url,...Object.values(d.meta).map(m=>m?.url)].find(validUrl);$('sheetLink').hidden=!workbook;$('sheetLabel').hidden=!!workbook;if(workbook)$('sheetLink').href=workbook;else $('sheetLink').removeAttribute('href');$('hrPreview').textContent=h.text;$('hrHint').textContent=!validUrl(h.url)?'建立工作表後，貼上該月份網址（含 gid），即可複製通知。':'可直接複製，不需先結算；傳送後請手動標記。';$('notify').disabled=!cloudReady()||!h.f||!validUrl(h.url);renderParking()}
+function renderParking(){const p=parkingMessage(d,month);$('parkingPreview').textContent=p.changed?p.text:'本月車號無異動，不需通知停車管理處。';$('copyParking').disabled=!p.changed;$('parkingHint').textContent='比較 '+shift(month,-1).replace('-','/')+' 與 '+month.replace('-','/')+' 有效車號：新增 '+p.added.length+' 輛、移除 '+p.removed.length+' 輛。'+(d.closed[month]?'':'（目前為預覽，可提前通知；請先確認資料。）');}
 function validUrl(s){try{const u=new URL(s);return u.protocol==='https:'&&u.hostname==='docs.google.com'&&/^\/spreadsheets\/d\/[^/]+/.test(u.pathname)&&/^\d+$/.test(u.searchParams.get('gid')||new URLSearchParams(u.hash.slice(1)).get('gid')||'')}catch{return false}}
-function reorderAllowed(){return !blocked&&!$('search').value.trim()}
+function reorderAllowed(){return cloudReady()&&!$('search').value.trim()}
 function setGlobalOrder(state,k,ids){const current=project(state,k),visible=new Set(current.map(p=>p.id));if(ids.length!==visible.size||new Set(ids).size!==ids.length||ids.some(id=>!visible.has(id)))throw Error('排序名單已變更，請重新操作');const known=globalOrder(state);let i=0;state.order=known.map(id=>visible.has(id)?ids[i++]:id);return state}
-function saveOrder(ids){if(!reorderAllowed())return;try{const next=setGlobalOrder(clone(d),month,ids);persist(next);renderList();renderTable();renderParking();if(storageOK)msg('已儲存全域人員順序，所有月份與報表同步更新')}catch(e){msg(e.message,true)}}
+async function saveOrder(ids){if(!reorderAllowed())return;try{const next=setGlobalOrder(clone(d),month,ids);await persist(next);renderList();renderTable();renderParking();if(storageOK)msg('已儲存全域人員順序，所有月份與報表同步更新')}catch(e){msg(e.message,true)}}
 function movePerson(id,delta){const ids=project(d,month).map(p=>p.id),i=ids.indexOf(id),j=i+delta;if(i<0||j<0||j>=ids.length)return;[ids[i],ids[j]]=[ids[j],ids[i]];saveOrder(ids)}
 let dragId=null;
-function renderList(){const box=$('list'),q=$('search').value.trim().toLowerCase(),can=reorderAllowed(),locked=!!d.closed[month]&&!correct;box.replaceChildren();$('orderHelp').textContent=q?'搜尋期間暫停排序，清空搜尋後可拖曳或上下移動。':'姓名、英文名、部門及排序均為全域設定，所有月份與報表同步；收費與車牌依月份管理。拖曳 ⋮⋮ 或 ↑ ↓ 可調整順序。';const all=project(d,month),ps=all.filter(p=>(p.dept+' '+fullName(p)+' '+p.plates.map(x=>x.value).join(' ')).toLowerCase().includes(q));const t=document.createElement('table');t.className='people-grid';const head=t.createTHead().insertRow();for(const [i,label] of ['部門','姓名','英文名','車號','收費狀態','跨店主管','暫停期間','費用','操作'].entries()){const th=document.createElement('th');th.scope='col';th.textContent=label;if(i===5)th.className='center';if(i===7)th.className='money';if(i===8)th.className='tools';head.append(th)}const body=t.createTBody();const clearMarks=()=>{for(const tr of body.rows)tr.classList.remove('drop-before','drop-after','dragging')};for(const p of ps){const r=body.insertRow();const cell=(v,cls='')=>{const td=r.insertCell();td.className=cls;td.textContent=v;return td};cell(p.dept,'dept');cell(p.name,'name');cell(p.english||'—','english');const plates=cell('','plates');if(p.plates.length){for(const x of p.plates){const v=document.createElement('div');v.textContent=x.value;plates.append(v)}}else plates.textContent='—';const st=cell(labels[p.status]||p.status,'state state-'+p.status);const statusDetail=p.special?'特殊價格':p.status==='pending'&&p.start?'開始 '+p.start:p.status==='stopped'&&p.stop?'停止 '+p.stop:'';if(statusDetail){const note=document.createElement('small');note.textContent=statusDetail;st.append(note)}const star=cell(p.discount?'⭐':'—','center '+(p.discount?'star':'muted'));star.setAttribute('aria-label',p.discount?'是跨店主管':'非跨店主管');const pauses=cell(p.pauses.length?'有':'—','pause-cell'+(p.pauses.length?'':' muted'));for(const period of p.pauses){const el=document.createElement('small');el.textContent=period.from+'～'+period.to;pauses.append(el)}cell('$'+p.amount.toLocaleString(),'money '+(p.amount?'active':'muted'));const actions=cell('','tools');const tools=document.createElement('span');tools.className='move-tools';const handle=document.createElement('span');handle.className='handle';handle.textContent='⋮⋮';handle.title='拖曳調整順序';handle.draggable=can;handle.hidden=!can;handle.ondragstart=e=>{if(!reorderAllowed()){e.preventDefault();return}dragId=p.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',p.id);r.classList.add('dragging')};handle.ondragend=()=>{dragId=null;clearMarks()};tools.append(handle);const idx=all.findIndex(x=>x.id===p.id);for(const [delta,symbol] of [[-1,'↑'],[1,'↓']]){const b=document.createElement('button');b.type='button';b.textContent=symbol;b.title=b.ariaLabel=(delta<0?'上移 ':'下移 ')+fullName(p);b.disabled=!can||idx+delta<0||idx+delta>=all.length;b.onclick=()=>movePerson(p.id,delta);tools.append(b)}actions.append(tools);const edit=document.createElement('button');edit.type='button';edit.textContent='編輯';edit.disabled=blocked;edit.onclick=()=>openEdit(p);actions.append(edit);r.ondragover=e=>{if(!dragId||dragId===p.id||!reorderAllowed())return;e.preventDefault();e.dataTransfer.dropEffect='move';for(const tr of body.rows)tr.classList.remove('drop-before','drop-after');const b=r.getBoundingClientRect();r.classList.add(e.clientY<b.top+b.height/2?'drop-before':'drop-after')};r.ondragleave=e=>{if(!r.contains(e.relatedTarget))r.classList.remove('drop-before','drop-after')};r.ondrop=e=>{if(!dragId||dragId===p.id||!reorderAllowed())return;e.preventDefault();const id=dragId,b=r.getBoundingClientRect(),after=e.clientY>=b.top+b.height/2;dragId=null;clearMarks();const ids=project(d,month).map(x=>x.id).filter(x=>x!==id),i=ids.indexOf(p.id);if(i<0)return;ids.splice(i+(after?1:0),0,id);saveOrder(ids)}}if(!ps.length){const tr=body.insertRow(),td=tr.insertCell();td.colSpan=9;td.className='empty';td.textContent=q?'找不到符合搜尋的人員':'尚未登記人員'}box.append(t)}
+function renderList(){const box=$('list'),q=$('search').value.trim().toLowerCase(),can=reorderAllowed(),locked=!!d.closed[month]&&!correct;box.replaceChildren();$('orderHelp').textContent=q?'搜尋期間暫停排序，清空搜尋後可拖曳或上下移動。':'姓名、英文名、部門及排序均為全域設定，所有月份與報表同步；收費與車牌依月份管理。拖曳 ⋮⋮ 或 ↑ ↓ 可調整順序。';const all=project(d,month),ps=all.filter(p=>(p.dept+' '+fullName(p)+' '+p.plates.map(x=>x.value).join(' ')).toLowerCase().includes(q));const t=document.createElement('table');t.className='people-grid';const head=t.createTHead().insertRow();for(const [i,label] of ['部門','姓名','英文名','車號','收費狀態','跨店主管','暫停期間','費用','操作'].entries()){const th=document.createElement('th');th.scope='col';th.textContent=label;if(i===5)th.className='center';if(i===7)th.className='money';if(i===8)th.className='tools';head.append(th)}const body=t.createTBody();const clearMarks=()=>{for(const tr of body.rows)tr.classList.remove('drop-before','drop-after','dragging')};for(const p of ps){const r=body.insertRow();const cell=(v,cls='')=>{const td=r.insertCell();td.className=cls;td.textContent=v;return td};cell(p.dept,'dept');cell(p.name,'name');cell(p.english||'—','english');const plates=cell('','plates');if(p.plates.length){for(const x of p.plates){const v=document.createElement('div');v.textContent=x.value;plates.append(v)}}else plates.textContent='—';const st=cell(labels[p.status]||p.status,'state state-'+p.status);const statusDetail=p.special?'特殊價格':p.status==='pending'&&p.start?'開始 '+p.start:p.status==='stopped'&&p.stop?'停止 '+p.stop:'';if(statusDetail){const note=document.createElement('small');note.textContent=statusDetail;st.append(note)}const star=cell(p.discount?'⭐':'—','center '+(p.discount?'star':'muted'));star.setAttribute('aria-label',p.discount?'是跨店主管':'非跨店主管');const pauses=cell(p.pauses.length?'有':'—','pause-cell'+(p.pauses.length?'':' muted'));for(const period of p.pauses){const el=document.createElement('small');el.textContent=period.from+'～'+period.to;pauses.append(el)}cell('$'+p.amount.toLocaleString(),'money '+(p.amount?'active':'muted'));const actions=cell('','tools');const tools=document.createElement('span');tools.className='move-tools';const handle=document.createElement('span');handle.className='handle';handle.textContent='⋮⋮';handle.title='拖曳調整順序';handle.draggable=can;handle.hidden=!can;handle.ondragstart=e=>{if(!reorderAllowed()){e.preventDefault();return}dragId=p.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',p.id);r.classList.add('dragging')};handle.ondragend=()=>{dragId=null;clearMarks()};tools.append(handle);const idx=all.findIndex(x=>x.id===p.id);for(const [delta,symbol] of [[-1,'↑'],[1,'↓']]){const b=document.createElement('button');b.type='button';b.textContent=symbol;b.title=b.ariaLabel=(delta<0?'上移 ':'下移 ')+fullName(p);b.disabled=!can||idx+delta<0||idx+delta>=all.length;b.onclick=()=>movePerson(p.id,delta);tools.append(b)}actions.append(tools);const edit=document.createElement('button');edit.type='button';edit.textContent='編輯';edit.disabled=!cloudReady();edit.onclick=()=>openEdit(p);actions.append(edit);r.ondragover=e=>{if(!dragId||dragId===p.id||!reorderAllowed())return;e.preventDefault();e.dataTransfer.dropEffect='move';for(const tr of body.rows)tr.classList.remove('drop-before','drop-after');const b=r.getBoundingClientRect();r.classList.add(e.clientY<b.top+b.height/2?'drop-before':'drop-after')};r.ondragleave=e=>{if(!r.contains(e.relatedTarget))r.classList.remove('drop-before','drop-after')};r.ondrop=e=>{if(!dragId||dragId===p.id||!reorderAllowed())return;e.preventDefault();const id=dragId,b=r.getBoundingClientRect(),after=e.clientY>=b.top+b.height/2;dragId=null;clearMarks();const ids=project(d,month).map(x=>x.id).filter(x=>x!==id),i=ids.indexOf(p.id);if(i<0)return;ids.splice(i+(after?1:0),0,id);saveOrder(ids)}}if(!ps.length){const tr=body.insertRow(),td=tr.insertCell();td.colSpan=9;td.className='empty';td.textContent=q?'找不到符合搜尋的人員':'尚未登記人員'}box.append(t)}
 function renderTable(){$('preview').innerHTML=tableHtml(rows(month,project(d,month)))}
 function selectMonth(k){if(!valid(k)){msg('請選擇 2026/12 或之後的月份',true);$('month').value=month;return}month=k;correct=false;render()}
 function plateRow(p={value:''}){const r=document.createElement('div');r.className='plate';const i=document.createElement('input');i.type='text';i.placeholder='車牌號碼';i.value=p.value;const b=document.createElement('button');b.type='button';b.textContent='移除';b.onclick=()=>r.remove();r.append(i,b);$('plates').append(r)}
 function pauseRow(p={from:month,to:month}){const r=document.createElement('div');r.className='pause';for(const [v,lab] of [[p.from,'起始月份'],[p.to,'結束月份']]){const i=document.createElement('input');i.type='month';i.min=MIN;i.required=true;i.value=v;i.setAttribute('aria-label',lab);i.onchange=price;r.append(i)}const b=document.createElement('button');b.type='button';b.textContent='移除';b.onclick=()=>{r.remove();price()};r.append(b);$('pauses').append(r)}
 function readPauses(){return [...$('pauses').children].map(r=>{const i=r.querySelectorAll('input');return {from:i[0].value,to:i[1].value}})}
 function price(){const single=$('scope').value==='single';$('singleBox').hidden=!single;for(const id of ['start','stop','addPause'])$(id).disabled=single;for(const el of $('pauses').querySelectorAll('input,button'))el.disabled=single;const active=single?$('singleActive').value==='yes':status({start:$('start').value,stop:$('stop').value,pauses:readPauses()},month)==='active';$('price').textContent='此月預計收費：$'+(active?$('rate').value==='normal'?2000:1000:0).toLocaleString()}
-function openEdit(p){editing=p||null;$('heading').textContent=p?'編輯人員':'新增人員';$('name').value=p?.name||'';$('english').value=p?.english||'';$('dept').value=p?.dept||'iski';$('plates').replaceChildren();(p?.plates?.length?p.plates:[{value:''}]).forEach(plateRow);$('rate').value=p?.special?'special':p?.discount?'manager':'normal';$('start').value=p?.start||'';$('stop').value=p?.stop||'';$('pauses').replaceChildren();(p?.pauses||[]).forEach(pauseRow);const locked=!!d.closed[month]&&!correct;$('monthlyFields').hidden=locked;$('monthlyFields').disabled=locked;$('profileOnlyHint').hidden=!locked;$('scope').value='';$('scope').querySelector('[value=future]').disabled=correct;$('singleActive').value=p&&p.amount===0?'no':'yes';price();$('edit').showModal()}
-function storePerson(e){e.preventDefault();try{const scope=$('scope').value;const locked=!!d.closed[month]&&!correct;let p={id:editing?.id||('p-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random())),name:safe($('name').value),english:safe($('english').value),dept:safe($('dept').value),plates:[...$('plates').children].map(r=>({value:safe(r.querySelector('input[type=text]').value).toUpperCase()})).filter(x=>x.value),discount:$('rate').value==='manager',special:$('rate').value==='special',start:$('start').value,stop:$('stop').value,pauses:readPauses()};validatePerson(p);const next=clone(d);if(editing&&(locked||!scope&&monthlyFields(p)===monthlyFields(editing))){syncIdentity(next,p);checkAllIdentities(next);markChangedNotifications(d,next);persist(next);$('edit').close();render();if(storageOK)msg('已儲存全域基本資料，所有月份同步更新');return}if(!scope)throw Error('車牌或收費有變動，請選擇異動範圍；基本資料則一律全月份同步');syncIdentity(next,p);if(scope==='single'){if(editing){p.start=editing.start;p.stop=editing.stop;p.pauses=clone(editing.pauses)}const q=material(p,month);q.amount=$('singleActive').value==='yes'?rate(p):0;q.status=q.amount?'active':status(q,month)==='active'?'exception':status(q,month);if(next.closed[month]){if(!correct)throw Error('已結算月份需先補正');const previous=next.closed[month],list=previous.people.map(x=>x.id===p.id?q:x);if(!list.some(x=>x.id===p.id))list.push(q);checkPeople(list);next.closed[month]={...previous,people:list,at:stamp()};const m=next.meta[month]||={};if(m.notified)m.renotify=true}else{const list=(next.singles[month]||[]).filter(x=>x.id!==p.id);list.push(q);next.singles[month]=list}}else{if(next.closed[month])throw Error('已結算月份只可單月補正');next.events=next.events.filter(x=>!(x.person.id===p.id&&x.month===month));next.events.push({month,person:p});if(next.singles[month])next.singles[month]=next.singles[month].filter(x=>x.id!==p.id)}checkAllIdentities(next);markChangedNotifications(d,next);persist(next);$('edit').close();render();if(storageOK)msg('已儲存；基本資料全月份同步，其他異動依所選範圍')}catch(e){alert(e.message)}}
+function openEdit(p){if(!cloudReady()){msg(cloudError(),true);return}editing=p||null;$('heading').textContent=p?'編輯人員':'新增人員';$('name').value=p?.name||'';$('english').value=p?.english||'';$('dept').value=p?.dept||'iski';$('plates').replaceChildren();(p?.plates?.length?p.plates:[{value:''}]).forEach(plateRow);$('rate').value=p?.special?'special':p?.discount?'manager':'normal';$('start').value=p?.start||'';$('stop').value=p?.stop||'';$('pauses').replaceChildren();(p?.pauses||[]).forEach(pauseRow);const locked=!!d.closed[month]&&!correct;$('monthlyFields').hidden=locked;$('monthlyFields').disabled=locked;$('profileOnlyHint').hidden=!locked;$('scope').value='';$('scope').querySelector('[value=future]').disabled=correct;$('singleActive').value=p&&p.amount===0?'no':'yes';price();$('edit').showModal()}
+async function storePerson(e){e.preventDefault();if(saving)return;try{const scope=$('scope').value;const locked=!!d.closed[month]&&!correct;let p={id:editing?.id||('p-'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random())),name:safe($('name').value),english:safe($('english').value),dept:safe($('dept').value),plates:[...$('plates').children].map(r=>({value:safe(r.querySelector('input[type=text]').value).toUpperCase()})).filter(x=>x.value),discount:$('rate').value==='manager',special:$('rate').value==='special',start:$('start').value,stop:$('stop').value,pauses:readPauses()};validatePerson(p);const next=clone(d);if(editing&&(locked||!scope&&monthlyFields(p)===monthlyFields(editing))){syncIdentity(next,p);checkAllIdentities(next);markChangedNotifications(d,next);await persist(next);$('edit').close();render();if(storageOK)msg('已儲存全域基本資料，所有月份同步更新');return}if(!scope)throw Error('車牌或收費有變動，請選擇異動範圍；基本資料則一律全月份同步');syncIdentity(next,p);if(scope==='single'){if(editing){p.start=editing.start;p.stop=editing.stop;p.pauses=clone(editing.pauses)}const q=material(p,month);q.amount=$('singleActive').value==='yes'?rate(p):0;q.status=q.amount?'active':status(q,month)==='active'?'exception':status(q,month);if(next.closed[month]){if(!correct)throw Error('已結算月份需先補正');const previous=next.closed[month],list=previous.people.map(x=>x.id===p.id?q:x);if(!list.some(x=>x.id===p.id))list.push(q);checkPeople(list);next.closed[month]={...previous,people:list,at:stamp()};const m=next.meta[month]||={};if(m.notified)m.renotify=true}else{const list=(next.singles[month]||[]).filter(x=>x.id!==p.id);list.push(q);next.singles[month]=list}}else{if(next.closed[month])throw Error('已結算月份只可單月補正');next.events=next.events.filter(x=>!(x.person.id===p.id&&x.month===month));next.events.push({month,person:p});if(next.singles[month])next.singles[month]=next.singles[month].filter(x=>x.id!==p.id)}checkAllIdentities(next);markChangedNotifications(d,next);await persist(next);$('edit').close();render();if(storageOK)msg('已儲存；基本資料全月份同步，其他異動依所選範圍')}catch(e){alert(e.message)}}
 async function copy(text){try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);msg('已複製，可直接貼上');return}}catch{}const a=document.createElement('textarea');a.value=text;a.style.position='fixed';a.style.opacity='0';document.body.append(a);a.select();let ok=false;try{ok=document.execCommand('copy')}catch{}a.remove();if(ok){msg('已複製，可直接貼上');return}$('manualText').value=text;$('manual').showModal();$('manualText').select()}
 function download(name,text,type){const u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-function saveMeta(){const next=clone(d),m=next.meta[month]||={};m.url=$('url').value.trim();m.flag=$('hrChange').value;persist(next);renderHR()}
+async function saveMeta(){
+  if(!cloudReady())return;
+  const next=clone(d),m=next.meta[month]||={};
+  m.url=$('url').value.trim();m.flag=$('hrChange').value;
+  try{await persist(next);renderHR()}catch(e){msg(e.message,true)}
+}
 $('month').onchange=()=>selectMonth($('month').value);$('prev').onclick=()=>selectMonth(shift(month,-1));$('next').onclick=()=>selectMonth(shift(month,1));$('search').oninput=renderList;$('add').onclick=()=>openEdit();$('cancel').onclick=()=>$('edit').close();$('addPlate').onclick=()=>plateRow();$('addPause').onclick=()=>pauseRow();for(const id of ['rate','start','stop','scope','singleActive'])$(id).onchange=price;$('form').onsubmit=storePerson;
-$('settle').onclick=()=>{if(month>today()||d.closed[month])return;if(!confirm('結算 '+month+'？'+(month===today()?'本月尚未結束，提前結算會鎖定資料。':'')))return;try{const next=clone(d);snapshot(next,month);persist(next);render();msg('結算完成')}catch(e){msg(e.message,true)}};$('correct').onclick=()=>{if(correct||confirm('補正僅影響已結算的這個月，若已通知人資或停車管理處，請確認是否需重新通知。')){correct=!correct;render()}};$('copyReport').onclick=()=>{if(!blocked)copyTable(rows(month,project(d,month)))};$('downloadXlsx').onclick=()=>{if(!blocked)download('iSKI停車費_'+month+'.xlsx',xlsx(rows(month,project(d,month)),month),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')};$('downloadTsv').onclick=()=>{if(!blocked)download('iSKI停車費_'+month+'.tsv',tsv(rows(month,project(d,month))),'text/tab-separated-values;charset=utf-8')};$('pasteUrl').onclick=async()=>{try{const text=(await navigator.clipboard.readText()).trim();if(!validUrl(text)){msg('剪貼簿不是含 gid 的 Google Sheets 工作表網址',true);return}$('url').value=text;saveMeta();msg('已儲存 '+month+' 工作表網址')}catch{$('url').focus();msg('請在網址欄按 Ctrl+V 或 Command+V 貼上網址')}};$('url').onchange=saveMeta;$('hrChange').onchange=saveMeta;$('copyHR').onclick=()=>{if(blocked)return;saveMeta();const h=hr();if(!validUrl(h.url)){$('url').focus();msg('請先貼上當月工作表網址（含 gid）。',true);return}if(h.f)copy(h.text)};$('notify').onclick=()=>{if(blocked)return;saveMeta();if(!hr().f||!validUrl(hr().url)||!confirm('確認已將通知傳送給人資？'))return;const next=clone(d);const m=next.meta[month]||={};m.notified=stamp();m.renotify=false;persist(next);render()};$('copyParking').onclick=()=>{const p=parkingMessage(d,month);if(!blocked&&p.changed)copy(p.text)};$('saveSignature').onclick=()=>{try{const signature=$('signature').value.trim();if(!signature||signature.length>100||/[\r\n]/.test(signature))throw Error('請輸入有效署名');const next=clone(d);next.settings={...(next.settings||{}),signature};persist(next);renderParking();if(storageOK)msg('已儲存署名')}catch(e){msg(e.message,true)}};$('manualClose').onclick=()=>$('manual').close();$('export').onclick=()=>download('iSKI-parking-backup-'+today()+'.json',JSON.stringify(d,null,2),'application/json');$('import').onclick=()=>$('file').click();$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{const next=validateState(JSON.parse(await f.text()));if(!confirm('還原會取代此瀏覽器現有資料，確定繼續？'))return;catchup(next,today());blocked=false;persist(next);correct=false;render();if(storageOK)msg('已還原備份')}catch(e){msg('無法還原：'+e.message,true)}finally{$('file').value=''}};
+$('settle').onclick=async()=>{
+  if(!cloudReady()||month>today()||d.closed[month])return;
+  if(!confirm('結算 '+month+'？'+(month===today()?'本月尚未結束，提前結算會鎖定資料。':'')))return;
+  try{const next=clone(d);snapshot(next,month);await persist(next);render();msg('結算完成')}catch(e){msg(e.message,true)}
+};
+$('correct').onclick=()=>{
+  if(!cloudReady())return;
+  if(correct||confirm('補正僅影響已結算的這個月，若已通知人資或停車管理處，請確認是否需重新通知。')){correct=!correct;render()}
+};
+$('copyReport').onclick=()=>copyTable(rows(month,project(d,month)));
+$('downloadXlsx').onclick=()=>download('iSKI停車費_'+month+'.xlsx',xlsx(rows(month,project(d,month)),month),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+$('downloadTsv').onclick=()=>download('iSKI停車費_'+month+'.tsv',tsv(rows(month,project(d,month))),'text/tab-separated-values;charset=utf-8');
+$('pasteUrl').onclick=async()=>{
+  try{
+    const text=(await navigator.clipboard.readText()).trim();
+    if(!validUrl(text)){msg('剪貼簿不是含 gid 的 Google Sheets 工作表網址',true);return}
+    $('url').value=text;
+    await saveMeta();
+  }catch{$('url').focus();msg('請在網址欄貼上網址')}
+};
+$('url').onchange=saveMeta;
+$('hrChange').onchange=saveMeta;
+$('copyHR').onclick=()=>{
+  const h=hr();
+  if(!validUrl(h.url)){$('url').focus();msg('請先儲存當月工作表網址（含 gid）。',true);return}
+  if(h.f)copy(h.text);
+};
+$('notify').onclick=async()=>{
+  if(!cloudReady()||!hr().f||!validUrl(hr().url)||!confirm('確認已將通知傳送給人資？'))return;
+  try{
+    const next=clone(d),m=next.meta[month]||={};
+    m.notified=stamp();m.renotify=false;
+    await persist(next);render();
+  }catch(e){msg(e.message,true)}
+};
+$('copyParking').onclick=()=>{const p=parkingMessage(d,month);if(p.changed)copy(p.text)};
+$('saveSignature').onclick=async()=>{
+  try{
+    const signature=$('signature').value.trim();
+    if(!signature||signature.length>100||/[\r\n]/.test(signature))throw Error('請輸入有效署名');
+    const next=clone(d);
+    next.settings={...(next.settings||{}),signature};
+    await persist(next);renderParking();msg('已儲存署名');
+  }catch(e){msg(e.message,true)}
+};
+$('manualClose').onclick=()=>$('manual').close();
+const exportBackup=(state,label)=>download('iSKI-parking-'+label+'-'+today()+'.json',JSON.stringify(state,null,2),'application/json');
+$('export').onclick=()=>exportBackup(d,'backup');
+$('exportLocal').onclick=()=>{if(legacy)exportBackup(legacy,'legacy')};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const expected=revision;
+  try{
+    const next=validateState(JSON.parse(await f.text()));
+    if(!cloudReady()||revision!==expected)throw Error('共用資料已變更，請重新操作');
+    if(!confirm('還原會取代所有裝置的共用資料，確定繼續？'))return;
+    catchup(next,today());
+    await persist(next);correct=false;render();msg('已還原共用備份');
+  }catch(e){msg('無法還原：'+e.message,true)}finally{$('file').value=''}
+};
 let rosterDraft=null;
 function checkRosterTarget(){
-  if(blocked)throw Error('原資料無法讀取，請先還原備份');
+  if(!cloudReady())throw Error(cloudError());
   ensureRosterImport(d,month);
 }
 function rosterResult(text){
@@ -223,16 +375,34 @@ $('rosterCheck').onclick=()=>{
     $('rosterPreview').append(entries);
   }catch(e){rosterResult(e.message)}
 };
-$('rosterSave').onclick=()=>{
+$('rosterSave').onclick=async()=>{
   if(!rosterDraft)return;
   try{
     checkRosterTarget();
-    persist(importRoster(d,month,rosterDraft,()=>globalThis.crypto.randomUUID()));
+    await persist(importRoster(d,month,rosterDraft,()=>globalThis.crypto.randomUUID()));
     $('rosterDialog').close();
     render();
     if(storageOK)msg('已儲存名冊，後續月份會自動沿用');
   }catch(e){rosterDraft=null;rosterResult(e.message)}
 };
 
-init();render();function auto(){if($('edit').open)return;try{const next=clone(d),n=catchup(next,today());if(n){persist(next);render();if(storageOK)msg('已自動補結算 '+n+' 個月份')}}catch(e){msg('自動結算失敗：'+e.message,true)}}setInterval(auto,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)auto()});window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){if($('edit').open){$('edit').close();msg('另一分頁已修改資料，請重新編輯。',true)}try{d=validateState(JSON.parse(e.newValue));correct=false;render()}catch{msg('另一分頁的資料無法讀取',true)}}});
+async function auto(){
+  if(!cloudReady()||$('edit').open||$('rosterDialog').open)return;
+  try{
+    const next=clone(d),count=catchup(next,today());
+    if(count&&hasData(d)){await persist(next);render();msg('已自動補結算 '+count+' 個月份')}
+  }catch(e){msg('自動結算失敗：'+e.message,true)}
+}
+$('syncRefresh').onclick=()=>refreshCloud({manual:true});
+$('syncUpload').onclick=async()=>{
+  if(mode!=='migration'||!confirm('將這台裝置的資料上傳，供所有已登入的裝置使用？'))return;
+  try{const next=clone(d);catchup(next,today());await persist(next,{adopt:true});render();msg('已將本機資料上傳')}
+  catch(e){msg(e.message,true)}
+};
+function foreground(){if(!document.hidden)refreshCloud()}
+document.addEventListener('visibilitychange',foreground);
+window.addEventListener('pageshow',event=>{if(event.persisted)foreground()});
+window.addEventListener('focus',foreground);
+setInterval(foreground,120000);
+init();
 </script></body></html>
