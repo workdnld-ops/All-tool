@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseDetails, purchaseTitle, remainingBudgetWeeks, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth, weeklyAllowance } from './model.mjs?v=1.5.0';
-import { connect } from './storage.mjs?v=1.5.0';
+import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.6.0';
+import { connect } from './storage.mjs?v=1.6.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
@@ -77,7 +77,7 @@ function render(){
   const balances=Object.fromEntries(storeKeys.map(store=>[store,budget?.[store]===undefined?undefined:budget[store]-totals[store]]));
   const displayedLimits=roundBudgetDisplay(budget?.neihu,budget?.ruiguang);
   const displayedBalances=roundBudgetDisplay(balances.neihu,balances.ruiguang);
-  const weeks=remainingBudgetWeeks(month,today);
+  const purchasesLeft=remainingPurchaseCounts(entries);
   $('previous').disabled=month==='1900-01';
   $('next').disabled=month==='9999-12';
   $('jump-current').disabled=month===current;
@@ -95,16 +95,17 @@ function render(){
   });
   $('copy-roster').disabled=count===null;
   $('copy-roster').title=count===null?'填好正職與兼職後可複製':'複製當月人數';
-  $('budget-weeks').textContent=weeks?(month===current?'剩 ':'')+weeks+' 週':'月份已結束';
   $('budgets').innerHTML=storeKeys.map(store=>{
     const remaining=balances[store];
-    const weekly=remaining===undefined?null:weeklyAllowance(remaining,weeks);
+    const countText='剩 '+purchasesLeft[store]+' 次';
+    const allowance=remaining===undefined?null:purchaseAllowance(remaining,purchasesLeft[store]);
     const remainingText=remaining===undefined?'—':money(displayedBalances[store]);
-    const weeklyText=weekly===null?'—':money(weekly)+'（週）';
+    const allowanceText=allowance===null?'—':money(allowance)+'（次）';
     const limitText=displayedLimits[store]===undefined?'未設定':money(displayedLimits[store]);
     return '<button type="button" '+(!ready?'disabled ':'')+'data-budget="'+store+'" class="budget" title="編輯'+stores[store]+'預算" '+
-      'aria-label="'+stores[store]+'，剩餘 '+remainingText+'，每週 '+weeklyText+'，總預算 '+limitText+'，編輯預算"><span class="budget-title">'+stores[store]+'</span>'+
-      '<span class="budget-amount"><span class="'+(remaining<0?'danger':'')+'">'+remainingText+'</span>/'+weeklyText+'/'+limitText+'</span>'+icon('edit')+'</button>';
+      'aria-label="'+stores[store]+'，'+countText+'，剩餘 '+remainingText+'，每次 '+allowanceText+'，總預算 '+limitText+'，編輯預算">'+
+      '<span class="budget-title">'+stores[store]+' <small>'+countText+'</small></span>'+
+      '<span class="budget-amount"><span class="'+(remaining<0?'danger':'')+'">'+remainingText+'</span>/'+allowanceText+'/'+limitText+'</span>'+icon('edit')+'</button>';
   }).join('');
   $('self-total').textContent=money(totals.self);
   $('others-total').textContent=money(totals.others);
@@ -167,18 +168,20 @@ $('next').onclick=()=>setMonth(shift(month,1));
 $('month').onchange=event=>setMonth(event.target.value);
 $('jump-current').onclick=()=>setMonth(current);
 
-function choices(name,label,items,selected){
+function choices(name,label,items,selected,required=true){
   return '<fieldset class="choice-field"><legend>'+label+'</legend><div class="choice-list">'+
-    items.map(([value,text])=>'<label class="choice"><input type="radio" name="'+name+'" value="'+value+'" required '+
+    items.map(([value,text])=>'<label class="choice"><input type="radio" name="'+name+'" value="'+value+'" '+(required?'required ':'')+
       (value===selected?'checked':'')+'><span>'+text+'</span></label>').join('')+'</div></fieldset>';
 }
 function openEntry(row){
   const store=row?.store||storeFilter||'neihu';
   const date=row?row.date:(month===current?today:month+'-01');
   const {number,buyer}=purchaseDetails(row);
+  const oldNumber=number!==null&&!PURCHASE_NUMBERS.includes(number);
   show(row?'編輯支出':'記一筆',
     choices('store','店別',Object.entries(stores),store)+
-    choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number)+
+    choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number,!oldNumber)+
+    (oldNumber?'<p class="helper">原編號 '+number+'，不選新編號將保留。</p>':'')+
     '<div class="split entry-values"><label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label>'+
     '<label>金額（元）<input name="amount" inputmode="decimal" data-select-on-tap placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
     '<label>備註 · 採買人<input name="buyer" data-select-on-tap maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
@@ -188,7 +191,7 @@ function openEntry(row){
       const date=data.get('date');
       if(!(date===''&&row?.date==='')&&!validDate(date))throw new Error('請填寫有效日期。');
       const entry={date,month:date?date.slice(0,7):row.month,amount,store:data.get('store'),
-        number:Number(data.get('number')),buyer:data.get('buyer').trim()};
+        number:Number(data.get('number')??number),buyer:data.get('buyer').trim()};
       await repository.commit({type:row?'edit':'add',id:row?.id??crypto.randomUUID(),row:entry,previous:row});
       month=entry.month;
       if(storeFilter&&storeFilter!==entry.store)storeFilter=entry.store;

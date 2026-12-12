@@ -1,7 +1,8 @@
 export const STORES = {neihu:'內湖', ruiguang:'瑞光'};
 export const DEFAULT_RATE = 15000;
 export const DEFAULT_RATIO = Object.freeze({neihu:100,ruiguang:200});
-export const PURCHASE_NUMBERS = [1,2,3,4,5];
+export const PURCHASE_NUMBERS = Object.freeze([1,2,3,4]);
+const LEGACY_PURCHASE_NUMBER = 5;
 export const ROSTER_GROUPS = Object.freeze({fullTime:'正職',partTime:'兼職'});
 const validNumber = number => PURCHASE_NUMBERS.includes(number);
 const INPUT_LIMIT = 100000000;
@@ -35,18 +36,14 @@ function validRoster(roster) {
     Object.entries(roster).every(([key,value])=>Object.hasOwn(ROSTER_GROUPS,key)&&cents(value)) &&
     (rosterTotal(roster)===null || cents(rosterTotal(roster)));
 }
-export function remainingBudgetWeeks(month,today) {
-  if (!validMonth(month) || !validDate(today)) throw new Error('月份或日期不正確。');
-  const currentMonth = today.slice(0,7);
-  if (month < currentMonth) return 0;
-  const [year,number] = month.split('-').map(Number);
-  const days = new Date(Date.UTC(year,number,0)).getUTCDate();
-  const first = month === currentMonth ? Number(today.slice(8)) : 1;
-  return Math.ceil((days-first+1)/7);
+export function remainingPurchaseCounts(monthEntries) {
+  const remaining = Object.fromEntries(Object.keys(STORES).map(store=>[store,PURCHASE_NUMBERS.length]));
+  for (const row of monthEntries) remaining[row.store] = Math.max(0,remaining[row.store]-1);
+  return remaining;
 }
-export function weeklyAllowance(remaining,weeks) {
-  if (!weeks) return null;
-  const wholeDollars = Math.round(Math.abs(remaining)/(weeks*100));
+export function purchaseAllowance(remaining,purchasesLeft) {
+  if (!purchasesLeft) return null;
+  const wholeDollars = Math.round(Math.abs(remaining)/(purchasesLeft*100));
   return wholeDollars*(remaining<0?-100:100)||0;
 }
 const roundToDollar = amount => (Math.round(Math.abs(amount)/100)*Math.sign(amount)*100)||0;
@@ -107,12 +104,12 @@ function validEntry(row) {
     (row.date === '' || (validDate(row.date) && row.date.startsWith(row.month))) &&
     cents(row.amount) && row.amount > 0 && typeof row.note === 'string' &&
     ((row.number === undefined && row.buyer === undefined) ||
-      (validNumber(row.number) && typeof row.buyer === 'string' && row.buyer.length <= 100));
+      ((validNumber(row.number) || row.number === LEGACY_PURCHASE_NUMBER) && typeof row.buyer === 'string' && row.buyer.length <= 100));
 }
 const sameEntry = (a,b) => !!b && ['store','month','date','amount','note','number','buyer'].every(key=>a[key] === b[key]);
 
 export function purchaseDetails(row) {
-  if (validNumber(row?.number)) return {number:row.number,buyer:row.buyer.trim()};
+  if (validNumber(row?.number) || row?.number === LEGACY_PURCHASE_NUMBER) return {number:row.number,buyer:row.buyer.trim()};
   // Only recover a single numbered purchase from the original naming format.
   const match = row?.note.trim().match(/^零食\s*([1-5])\uFE0F?\u20E3\s*(.*)$/u);
   if (match && !/\u20E3/u.test(match[2])) return {number:Number(match[1]),buyer:match[2].trim()};
@@ -156,7 +153,9 @@ export function applyCommand(raw, command) {
     else {
       const row = command.row && {...command.row,note:existing?.note ?? ''};
       const keepsUnknownDate = row?.date === '' && existing?.date === '' && row.month === existing.month;
-      if (!validEntry(row) || !validNumber(row.number) || (!keepsUnknownDate && !validDate(row.date)) || row.amount > INPUT_LIMIT) {
+      const keepsOldNumber = command.type === 'edit' && row?.number === LEGACY_PURCHASE_NUMBER &&
+        purchaseDetails(existing).number === LEGACY_PURCHASE_NUMBER;
+      if (!validEntry(row) || (!validNumber(row.number) && !keepsOldNumber) || (!keepsUnknownDate && !validDate(row.date)) || row.amount > INPUT_LIMIT) {
         throw new Error('請確認店別、日期、金額、編號與採買人。');
       }
       state.entries[command.id] = {...row,buyer:row.buyer.trim()};
