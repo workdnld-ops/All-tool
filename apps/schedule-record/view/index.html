@@ -542,7 +542,7 @@
 
   <script type="module">
     import { MANUAL_LEAVE_PATH, normalizeManualLeaves, overlayManualLeaves } from "../manual-leave.mjs?v=1";
-    import { departureForShift, bindDepartureHold } from "./departure-time.mjs?v=1";
+    import { departureForShift, bindDeparturePreview } from "./departure-time.mjs?v=2";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
       getDatabase,
@@ -606,7 +606,7 @@
     const resultTitle = document.getElementById("result-title");
     const scheduleUpdatedAt = document.getElementById("schedule-updated-at");
     const output = document.getElementById("output");
-    const departureHold = bindDepartureHold(output, document.getElementById("departure-popover"));
+    const departurePreview = bindDeparturePreview(output, document.getElementById("departure-popover"));
 
     const state = {
       months: {},
@@ -1041,7 +1041,7 @@
     }
 
     function renderCalendar() {
-      departureHold.hide();
+      departurePreview.hide();
       const entries = calendarRecords();
       if (entries.length === 0) {
         output.innerHTML = '<div class="empty-calendar">尚無排班資料</div>';
