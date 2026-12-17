@@ -1,6 +1,6 @@
 {
-  "name": "排班行事曆",
-  "short_name": "排班行事曆",
+  "name": "我的班表",
+  "short_name": "我的班表",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

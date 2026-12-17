@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>排班行事曆</title>
-  <link rel="manifest" href="manifest.json">
+  <title>我的班表</title>
+  <link rel="manifest" href="manifest.json?v=2">
   <link rel="icon" href="icons/iski-icon-512.png" type="image/png" sizes="512x512">
   <link rel="apple-touch-icon" href="icons/iski-icon-180.png" sizes="180x180">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="排班行事曆">
+  <meta name="apple-mobile-web-app-title" content="我的班表">
   <meta name="theme-color" content="#1f6f64">
   <style>
     :root {
@@ -255,6 +255,46 @@
       color: var(--muted);
     }
 
+    .calendar-day[data-departure] { cursor: pointer; }
+    .calendar-day[data-departure]:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 1px;
+    }
+
+    .departure-popover {
+      position: fixed;
+      z-index: 20;
+      top: 0;
+      left: 0;
+      min-width: 112px;
+      max-width: calc(100vw - 16px);
+      padding: 8px 12px;
+      background: #fff;
+      color: var(--primary);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 4px 18px rgba(23, 33, 38, .16);
+      text-align: center;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 300ms ease-out;
+    }
+
+    .departure-popover[hidden] { display: none; }
+    .departure-popover.fading { opacity: 0; }
+    .departure-popover .departure-title { font-size: 12px; font-weight: 750; }
+    .departure-popover strong {
+      display: block;
+      margin-top: 3px;
+      font-size: 23px;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+    .departure-popover small { color: var(--muted); font-size: 11px; }
+    @media (prefers-reduced-motion: reduce) {
+      .departure-popover { transition: none; }
+    }
+
     .calendar-day.adjacent-month-data {
       opacity: 0.5;
     }
@@ -471,7 +511,7 @@
 <body>
   <main class="shell">
     <header>
-      <h1>排班行事曆</h1>
+      <h1>我的班表</h1>
       <div class="page-updated-at" id="schedule-updated-at">資料更新：尚未貼上</div>
       <div class="status" id="status">讀取排班資料中...</div>
     </header>
@@ -494,9 +534,15 @@
       <div class="output" id="output">尚無排班資料</div>
     </section>
   </main>
+  <div class="departure-popover" id="departure-popover" role="status" aria-atomic="true" hidden>
+    <div class="departure-title">出發時間</div>
+    <strong data-departure-value></strong>
+    <small data-previous-day hidden>前一天</small>
+  </div>
 
   <script type="module">
     import { MANUAL_LEAVE_PATH, normalizeManualLeaves, overlayManualLeaves } from "../manual-leave.mjs?v=1";
+    import { departureForShift, bindDepartureHold } from "./departure-time.mjs?v=1";
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
     import {
       getDatabase,
@@ -560,6 +606,7 @@
     const resultTitle = document.getElementById("result-title");
     const scheduleUpdatedAt = document.getElementById("schedule-updated-at");
     const output = document.getElementById("output");
+    const departureHold = bindDepartureHold(output, document.getElementById("departure-popover"));
 
     const state = {
       months: {},
@@ -994,6 +1041,7 @@
     }
 
     function renderCalendar() {
+      departureHold.hide();
       const entries = calendarRecords();
       if (entries.length === 0) {
         output.innerHTML = '<div class="empty-calendar">尚無排班資料</div>';
@@ -1079,8 +1127,13 @@
         const classes = ["calendar-day", outside ? "outside" : "", adjacentMonthData ? "adjacent-month-data" : "", dayEntries.length ? "has-item" : "", past ? "past" : "", today ? "today" : "", changed ? "changed" : "", internship ? "internship" : "", conflict ? "conflict" : "", manual ? "manual-leave" : ""]
           .filter(Boolean)
           .join(" ");
+        const shift = dayEntries.find(entry => entry.type === "shift");
+        const departure = departureForShift(shift);
+        const departureAttributes = departure
+          ? ` data-departure="${departure.time}" data-previous-day="${departure.previousDay}" role="button" tabindex="0" aria-label="${dateInfo.month}/${dateInfo.day} ${escapeHtml(shift.time)}，出發時間"`
+          : "";
         return `
-          <div class="${classes}">
+          <div class="${classes}"${departureAttributes}>
             <div class="day-number">${dateInfo.day}</div>
             ${items}
           </div>
@@ -1119,7 +1172,7 @@
         return;
       }
       status.style.color = "var(--muted)";
-      status.textContent = entries.length > 0 ? "排班行事曆已同步" : "這個月份尚無排班資料";
+      status.textContent = entries.length > 0 ? "我的班表已同步" : "這個月份尚無排班資料";
     }
 
     function applyRemoteState(data) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>排班紀錄</title>
+  <title>我的班表</title>
   <link rel="icon" href="../../assets/toolbox-icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="../../assets/toolbox-icon.svg">
   <meta name="theme-color" content="#1f6f64">
@@ -605,7 +605,7 @@
 <body>
   <main class="shell">
     <header>
-      <h1>排班紀錄</h1>
+      <h1>我的班表</h1>
       <div class="page-updated-at" id="schedule-updated-at">資料更新：尚未貼上</div>
       <a class="button" href="../../index.html">工具箱</a>
       <div class="status" id="status" role="status">選擇週次後會讀取剪貼簿內容</div>
@@ -1536,7 +1536,7 @@
       renderCalendar(calendarEntries);
       status.style.color = "var(--muted)";
       if (text) {
-        status.textContent = "排班行事曆已更新";
+        status.textContent = "我的班表已更新";
       } else {
         status.textContent = "選擇週次後會讀取剪貼簿內容";
       }
