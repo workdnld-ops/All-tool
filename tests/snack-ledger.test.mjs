@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, payrollCopyText, previewLegacy, PURCHASE_NUMBERS, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, suggestPurchaseNumber, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, payrollCopyText, previewLegacy, PURCHASE_NUMBERS, purchaseAllowance, purchaseDetails, purchaseNumberAvailability, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
 import {swipeAxis} from '../apps/snack-ledger/entry-swipe.mjs';
 
@@ -138,23 +138,50 @@ test('monthly allowance divides each store balance by purchases left out of four
   assert.equal(purchaseAllowance(100000,0),null);
 });
 
-test('suggestions use the selected store and month, count actual entries, and stop after four',()=>{
-  const entries=[
-    row,
-    {...row,date:'',number:5},
-    {...row,store:'ruiguang',number:1},
-    {...row,month:'2026-11',date:'2026-11-01',number:4},
-  ];
-  assert.equal(suggestPurchaseNumber(entries,'neihu','2026-12'),3);
-  assert.equal(suggestPurchaseNumber(entries,'ruiguang','2026-12'),2);
-  assert.equal(suggestPurchaseNumber(entries,'neihu','2026-11'),2);
-  assert.equal(suggestPurchaseNumber(entries,'ruiguang','2026-11'),1);
-  assert.equal(suggestPurchaseNumber(entries,'neihu','2027-01'),1);
-  assert.equal(suggestPurchaseNumber([...entries,row],'neihu','2026-12'),4);
-  assert.equal(suggestPurchaseNumber([...entries,row,row],'neihu','2026-12'),null);
-  assert.equal(suggestPurchaseNumber(entries,'neihu',''),null);
-  assert.equal(suggestPurchaseNumber(entries,'unknown','2026-12'),null);
-  assert.equal(suggestPurchaseNumber(entries.slice(1),'neihu','2026-12'),2);
+test('suggestions choose the first unused number independently by store and month, then expand to 5–8',()=>{
+  const entries={
+    a:{...row,number:1},
+    b:{...row,number:3},
+    c:{...row,date:'',number:5},
+    d:{...row,store:'ruiguang',number:1},
+    e:{...row,month:'2026-11',date:'2026-11-01',number:4},
+  };
+  const options=(store,month,id)=>purchaseNumberAvailability(entries,store,month,id);
+  assert.deepEqual(options('neihu','2026-12'),{numbers:[1,2,3,4],disabled:[1,3],suggested:2});
+  assert.deepEqual(options('ruiguang','2026-12'),{numbers:[1,2,3,4],disabled:[1],suggested:2});
+  assert.equal(options('neihu','2026-11').suggested,1);
+  assert.equal(options('neihu','2027-01').suggested,1);
+  assert.equal(options('neihu','2026-12','a').disabled.includes(1),false);
+  entries.f={...row,number:2};
+  entries.g={...row,number:4};
+  assert.deepEqual(options('neihu','2026-12'),{numbers:[5,6,7,8],disabled:[5],suggested:6});
+  entries.h={...row,number:6};
+  entries.i={...row,number:7};
+  entries.j={...row,number:8};
+  assert.deepEqual(options('neihu','2026-12'),{numbers:[5,6,7,8],disabled:[5,6,7,8],suggested:null});
+  delete entries.a;
+  assert.equal(options('neihu','2026-12').suggested,1);
+  assert.equal(options('neihu','').suggested,null);
+  assert.equal(options('unknown','2026-12').suggested,null);
+});
+
+test('transactions reject duplicate numbers in the same store and month but preserve unchanged historical duplicates',()=>{
+  let state=applyCommand(null,{type:'add',id:'a',row});
+  assert.throws(()=>applyCommand(state,{type:'add',id:'b',row}),/已使用此編號/);
+  state=applyCommand(state,{type:'add',id:'b',row:{...row,store:'ruiguang'}});
+  const moved={...state.entries.b,store:'neihu'};
+  assert.throws(()=>applyCommand(state,{type:'edit',id:'b',previous:state.entries.b,row:moved}),/已使用此編號/);
+  const overflow={...row,number:6};
+  state=applyCommand(state,{type:'add',id:'c',row:overflow});
+  assert.equal(state.entries.c.number,6);
+  const legacy=decodeState({...state,entries:{...state.entries,old:{store:'neihu',month:'2026-12',date:'',amount:3000,note:'零食3️⃣'}}});
+  assert.equal(purchaseNumberAvailability(legacy.entries,'neihu','2026-12','a').disabled.includes(3),false);
+  const retained=applyCommand(legacy,{type:'edit',id:'a',previous:row,row:{...row,amount:5000}});
+  assert.equal(retained.entries.a.number,3);
+  const deleted=applyCommand(retained,{type:'delete',id:'old',previous:retained.entries.old});
+  assert.throws(()=>applyCommand(deleted,{type:'add',id:'d',row}),/已使用此編號/);
+  const released=applyCommand(deleted,{type:'delete',id:'a',previous:deleted.entries.a});
+  assert.equal(applyCommand(released,{type:'add',id:'d',row}).entries.d.number,3);
 });
 
 test('already-saved fractional budgets and balances display as whole dollars without changing their combined amount',()=>{
@@ -225,8 +252,8 @@ test('purchase titles append only the chosen number and trimmed buyer; monthly t
   assert.equal(purchaseTitle(self),'零食3️⃣');
   assert.equal(purchaseTitle(other),'零食5️⃣Jacob');
   assert.deepEqual(summarizePurchases([self,other,another]),{neihu:34400,ruiguang:7400,self:34400,others:7400});
-  assert.deepEqual(PURCHASE_NUMBERS,[1,2,3,4]);
-  for (const number of [undefined,0,5,6,1.5,'3']) {
+  assert.deepEqual(PURCHASE_NUMBERS,[1,2,3,4,5,6,7,8]);
+  for (const number of [undefined,0,9,1.5,'3']) {
     assert.throws(()=>applyCommand(null,{type:'add',id:'a',row:{...row,number}}),/編號/);
   }
   assert.equal(applyCommand(null,{type:'add',id:'a',row:{...other,number:4}}).entries.a.buyer,'Jacob');
@@ -234,7 +261,7 @@ test('purchase titles append only the chosen number and trimmed buyer; monthly t
   assert.equal(applyCommand(historical,{type:'edit',id:'a',previous:other,row:{...other,amount:9000}}).entries.a.number,5);
   assert.equal(applyCommand(historical,{type:'edit',id:'a',previous:other,row:{...other,number:4}}).entries.a.number,4);
   const current = applyCommand(null,{type:'add',id:'a',row});
-  assert.throws(()=>applyCommand(current,{type:'edit',id:'a',previous:row,row:{...row,number:5}}),/編號/);
+  assert.equal(applyCommand(current,{type:'edit',id:'a',previous:row,row:{...row,number:5}}).entries.a.number,5);
 });
 
 test('legacy standardized purchases retain number and buyer without treating old product text as a name',()=>{

@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, suggestPurchaseNumber, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.7.2';
-import { connect } from './storage.mjs?v=1.7.2';
+import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseNumberAvailability, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.8.0';
+import { connect } from './storage.mjs?v=1.8.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.7.0';
 import { protectPageGestures } from './touch-guard.mjs?v=1';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
@@ -29,6 +29,7 @@ const markKey=(id,mark)=>id+':'+mark;
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
 let state=emptyState();
 let displayedMonths='';
+let refreshEntryNumbers;
 function shift(value,by){
   const [y,m]=value.split('-').map(Number);
   const date=new Date(Date.UTC(y,m-1+by,1));
@@ -138,8 +139,10 @@ function render(){
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
   for(const id of ['settings','roster-full','roster-part','add'])$(id).disabled=!ready;
   $('copy-snack-tax').disabled=!ready&&!state.snackTaxText?.trim();
+  if(dialog.open&&!busy)refreshEntryNumbers?.();
 }
 function show(title,body,actions,handler){
+  refreshEntryNumbers=null;
   $('dialog-title').textContent=title;
   $('dialog-body').innerHTML=body+'<p id="form-error" class="error" role="alert" hidden></p>';
   $('dialog-actions').innerHTML=actions;
@@ -168,7 +171,7 @@ form.onsubmit=async event=>{
   blockDialog(true);
   try{await submit?.(data);}
   catch(error){showError(error.message);}
-  finally{blockDialog(false);}
+  finally{blockDialog(false);if(dialog.open)refreshEntryNumbers?.();}
 };
 for(const type of ['focusin','click']){
   form.addEventListener(type,event=>{
@@ -185,22 +188,18 @@ $('next').onclick=()=>setMonth(shift(month,1));
 $('month').onchange=event=>setMonth(event.target.value);
 $('jump-current').onclick=()=>setMonth(current);
 
-function choices(name,label,items,selected,required=true){
-  return '<fieldset class="choice-field"><legend>'+label+'</legend><div class="choice-list">'+
+function choices(name,label,items,selected,required=true,disabled=[]){
+  return '<fieldset class="choice-field"><legend>'+label+'</legend><div class="choice-list'+(name==='number'?' number-choices':'')+'">'+
     items.map(([value,text])=>'<label class="choice"><input type="radio" name="'+name+'" value="'+value+'" '+(required?'required ':'')+
-      (value===selected?'checked':'')+'><span>'+text+'</span></label>').join('')+'</div></fieldset>';
+      (value===selected?'checked ':'')+(disabled.includes(value)?'disabled ':'')+'><span>'+text+'</span></label>').join('')+'</div></fieldset>';
 }
 function openEntry(row){
   const store=row?.store||storeFilter||'neihu';
   const date=row?row.date:(month===current?today:month+'-01');
   const {number:existingNumber,buyer}=purchaseDetails(row);
-  const number=row?existingNumber:suggestPurchaseNumber(Object.values(state.entries),store,date.slice(0,7));
-  const oldNumber=number!==null&&!PURCHASE_NUMBERS.includes(number);
   show(row?'編輯支出':'記一筆',
     choices('store','店別',Object.entries(stores),store)+
-    choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number,!oldNumber)+
-    (oldNumber?'<p class="helper">原編號 '+number+'，不選新編號將保留。</p>':'')+
-    (row?'':'<p id="number-hint" class="helper" hidden>本店本月已記滿 4 次，請手動選擇編號。</p>')+
+    '<div id="number-options"></div><p id="number-hint" class="helper" hidden>本店本月 1～8 號已用完。</p>'+
     '<div class="split entry-values"><label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label>'+
     '<label>金額（元）<input name="amount" inputmode="decimal" data-select-on-tap placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
     '<label>備註 · 採買人<input name="buyer" data-select-on-tap maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
@@ -210,31 +209,45 @@ function openEntry(row){
       const date=data.get('date');
       if(!(date===''&&row?.date==='')&&!validDate(date))throw new Error('請填寫有效日期。');
       const entry={date,month:date?date.slice(0,7):row.month,amount,store:data.get('store'),
-        number:Number(data.get('number')??(oldNumber?number:0)),buyer:data.get('buyer').trim()};
+        number:Number(data.get('number')),buyer:data.get('buyer').trim()};
       await repository.commit({type:row?'edit':'add',id:row?.id??crypto.randomUUID(),row:entry,previous:row});
       month=entry.month;
       if(storeFilter&&storeFilter!==entry.store)storeFilter=entry.store;
       finish(row?'已更新支出':'已新增支出');
     });
   if(row)$('delete-entry').onclick=()=>confirmDelete(row,true);
-  else bindNumberSuggestion();
+  bindNumberSuggestion(row,existingNumber);
 }
-function bindNumberSuggestion(){
-  let lastContext;
+function bindNumberSuggestion(row,existingNumber){
+  let lastContext,lastOptions;
   function update(){
     const store=form.elements.store.value, date=form.elements.date.value;
-    const entryMonth=validDate(date)?date.slice(0,7):'';
+    const entryMonth=validDate(date)?date.slice(0,7):date===''&&row?.date===''?row.month:'';
     const context=store+':'+entryMonth;
-    // A date change within the same month must not undo a manual selection.
-    if(context===lastContext)return;
+    const {numbers,disabled,suggested}=purchaseNumberAvailability(state.entries,store,entryMonth,row?.id);
+    const canSelect=number=>numbers.includes(number)&&!disabled.includes(number);
+    const current=Number(form.elements.number?.value||0);
+    let selected;
+    if(row){
+      const candidate=lastContext===undefined?existingNumber:current;
+      selected=canSelect(candidate)?candidate:null;
+    }else{
+      selected=context===lastContext&&canSelect(current)?current:suggested;
+    }
+    const optionsKey=JSON.stringify([numbers,disabled]);
+    if(optionsKey!==lastOptions||selected!==current){
+      $('number-options').innerHTML=choices('number','零食編號',numbers.map(value=>[value,value]),selected,true,disabled);
+    }
     lastContext=context;
-    const number=suggestPurchaseNumber(Object.values(state.entries),store,entryMonth);
-    for(const input of form.querySelectorAll('input[name="number"]'))input.checked=Number(input.value)===number;
-    $('number-hint').hidden=!entryMonth||number!==null;
+    lastOptions=optionsKey;
+    const full=!!entryMonth&&suggested===null;
+    $('number-hint').hidden=!full;
+    $('dialog-actions').querySelector('button[type="submit"]').disabled=full;
   }
   for(const input of form.querySelectorAll('input[name="store"]'))input.onchange=update;
   form.elements.date.addEventListener('change',update);
   form.elements.date.addEventListener('input',update);
+  refreshEntryNumbers=update;
   update();
 }
 function confirmDelete(row,fromEditor=false){

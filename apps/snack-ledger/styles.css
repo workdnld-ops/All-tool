@@ -109,12 +109,14 @@
   .choice-field{min-width:0;margin:0;padding:0;border:0}
   .choice-field legend{font-size:14px;font-weight:650;margin-bottom:5px}
   .choice-list{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+  .number-choices{grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row}
   .choice{position:relative}
   .choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
   .choice span{min-height:43px;display:grid;place-items:center;border:1px solid var(--line);border-radius:7px;background:var(--paper)}
   .choice input:checked + span{background:#e3eee7;border-color:#78a18a;color:var(--accent);font-weight:800}
   .choice input:focus-visible + span{outline:2px solid #287f60;outline-offset:2px}
   .choice input:disabled + span{opacity:.65}
+  .number-choices .choice input:disabled + span{background:#edf0ee;color:#8a958e;text-decoration:line-through}
   .helper{color:var(--muted);font-size:13px}
   .settings-section{display:grid;gap:8px}
   .settings-section+.settings-section{border-top:1px solid var(--line);padding-top:12px}

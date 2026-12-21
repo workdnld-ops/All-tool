@@ -1,8 +1,8 @@
 export const STORES = {neihu:'內湖', ruiguang:'瑞光'};
 export const DEFAULT_RATE = 15000;
 export const DEFAULT_RATIO = Object.freeze({neihu:100,ruiguang:200});
-export const PURCHASE_NUMBERS = Object.freeze([1,2,3,4]);
-const LEGACY_PURCHASE_NUMBER = 5;
+export const PURCHASE_NUMBERS = Object.freeze([1,2,3,4,5,6,7,8]);
+const MONTHLY_PURCHASE_LIMIT = 4;
 export const ROSTER_GROUPS = Object.freeze({fullTime:'正職',partTime:'兼職'});
 export const INVOICE_MARKS = Object.freeze({received:'發票取得',printed:'發票列印'});
 const validNumber = number => PURCHASE_NUMBERS.includes(number);
@@ -38,14 +38,29 @@ function validRoster(roster) {
     (rosterTotal(roster)===null || cents(rosterTotal(roster)));
 }
 export function remainingPurchaseCounts(monthEntries) {
-  const remaining = Object.fromEntries(Object.keys(STORES).map(store=>[store,PURCHASE_NUMBERS.length]));
+  const remaining = Object.fromEntries(Object.keys(STORES).map(store=>[store,MONTHLY_PURCHASE_LIMIT]));
   for (const row of monthEntries) remaining[row.store] = Math.max(0,remaining[row.store]-1);
   return remaining;
 }
-export function suggestPurchaseNumber(entries,store,month) {
-  if (!storeValid(store) || !validMonth(month)) return null;
-  const left = remainingPurchaseCounts(entries.filter(row=>row.month===month))[store];
-  return left ? PURCHASE_NUMBERS[PURCHASE_NUMBERS.length-left] : null;
+function occupiedNumbers(entries,store,month,excludeId) {
+  return new Set(Object.entries(entries)
+    .filter(([id,row])=>id!==excludeId&&row.store===store&&row.month===month)
+    .map(([,row])=>purchaseDetails(row).number).filter(validNumber));
+}
+export function purchaseNumberAvailability(entries,store,month,editingId=null) {
+  const first=PURCHASE_NUMBERS.slice(0,MONTHLY_PURCHASE_LIMIT);
+  const extra=PURCHASE_NUMBERS.slice(MONTHLY_PURCHASE_LIMIT);
+  if(!storeValid(store)||!validMonth(month))return {numbers:first,disabled:first,suggested:null};
+  const occupied=occupiedNumbers(entries,store,month,editingId);
+  const original=editingId?entries[editingId]:null;
+  const originalNumber=purchaseDetails(original).number;
+  const retainsNumber=original?.store===store&&original?.month===month;
+  const available=number=>!occupied.has(number)||(retainsNumber&&number===originalNumber);
+  let numbers=first.some(available)?first:extra;
+  // An existing overflow card may keep its number even after a first-group entry is removed.
+  if(original&&originalNumber>MONTHLY_PURCHASE_LIMIT&&numbers===first)numbers=PURCHASE_NUMBERS;
+  if(retainsNumber&&first.includes(originalNumber)&&first.every(number=>occupied.has(number)||number===originalNumber))numbers=PURCHASE_NUMBERS;
+  return {numbers,disabled:numbers.filter(number=>!available(number)),suggested:numbers.find(available)??null};
 }
 export function purchaseAllowance(remaining,purchasesLeft) {
   if (!purchasesLeft) return null;
@@ -110,16 +125,16 @@ function validEntry(row) {
     (row.date === '' || (validDate(row.date) && row.date.startsWith(row.month))) &&
     cents(row.amount) && row.amount > 0 && typeof row.note === 'string' &&
     ((row.number === undefined && row.buyer === undefined) ||
-      ((validNumber(row.number) || row.number === LEGACY_PURCHASE_NUMBER) && typeof row.buyer === 'string' && row.buyer.length <= 100));
+      (validNumber(row.number) && typeof row.buyer === 'string' && row.buyer.length <= 100));
 }
 const sameEntry = (a,b) => !!b && ['store','month','date','amount','note','number','buyer'].every(key=>a[key] === b[key]);
 const validMarks = marks => object(marks) &&
   Object.entries(marks).every(([key,value])=>Object.hasOwn(INVOICE_MARKS,key)&&typeof value==='boolean');
 
 export function purchaseDetails(row) {
-  if (validNumber(row?.number) || row?.number === LEGACY_PURCHASE_NUMBER) return {number:row.number,buyer:row.buyer.trim()};
+  if (validNumber(row?.number)) return {number:row.number,buyer:row.buyer.trim()};
   // Only recover a single numbered purchase from the original naming format.
-  const match = row?.note.trim().match(/^零食\s*([1-5])\uFE0F?\u20E3\s*(.*)$/u);
+  const match = row?.note.trim().match(/^零食\s*([1-8])\uFE0F?\u20E3\s*(.*)$/u);
   if (match && !/\u20E3/u.test(match[2])) return {number:Number(match[1]),buyer:match[2].trim()};
   return {number:null,buyer:''};
 }
@@ -167,10 +182,12 @@ export function applyCommand(raw, command) {
     else {
       const row = command.row && {...command.row,note:existing?.note ?? ''};
       const keepsUnknownDate = row?.date === '' && existing?.date === '' && row.month === existing.month;
-      const keepsOldNumber = command.type === 'edit' && row?.number === LEGACY_PURCHASE_NUMBER &&
-        purchaseDetails(existing).number === LEGACY_PURCHASE_NUMBER;
-      if (!validEntry(row) || (!validNumber(row.number) && !keepsOldNumber) || (!keepsUnknownDate && !validDate(row.date)) || row.amount > INPUT_LIMIT) {
+      if (!validEntry(row) || !validNumber(row.number) || (!keepsUnknownDate && !validDate(row.date)) || row.amount > INPUT_LIMIT) {
         throw new Error('請確認店別、日期、金額、編號與採買人。');
+      }
+      const keepsExistingNumber=existing?.store===row.store&&existing?.month===row.month&&purchaseDetails(existing).number===row.number;
+      if(!keepsExistingNumber&&occupiedNumbers(state.entries,row.store,row.month,command.id).has(row.number)){
+        throw new Error('這個店別與月份已使用此編號，請重新選擇。');
       }
       state.entries[command.id] = {...row,buyer:row.buyer.trim()};
     }
