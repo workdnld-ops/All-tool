@@ -1,5 +1,5 @@
-import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.7.0';
-import { connect } from './storage.mjs?v=1.7.0';
+import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, suggestPurchaseNumber, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.7.2';
+import { connect } from './storage.mjs?v=1.7.2';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.7.0';
 import { protectPageGestures } from './touch-guard.mjs?v=1';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
@@ -193,12 +193,14 @@ function choices(name,label,items,selected,required=true){
 function openEntry(row){
   const store=row?.store||storeFilter||'neihu';
   const date=row?row.date:(month===current?today:month+'-01');
-  const {number,buyer}=purchaseDetails(row);
+  const {number:existingNumber,buyer}=purchaseDetails(row);
+  const number=row?existingNumber:suggestPurchaseNumber(Object.values(state.entries),store,date.slice(0,7));
   const oldNumber=number!==null&&!PURCHASE_NUMBERS.includes(number);
   show(row?'編輯支出':'記一筆',
     choices('store','店別',Object.entries(stores),store)+
     choices('number','零食編號',PURCHASE_NUMBERS.map(value=>[value,value]),number,!oldNumber)+
     (oldNumber?'<p class="helper">原編號 '+number+'，不選新編號將保留。</p>':'')+
+    (row?'':'<p id="number-hint" class="helper" hidden>本店本月已記滿 4 次，請手動選擇編號。</p>')+
     '<div class="split entry-values"><label>日期<input type="date" name="date" value="'+html(date)+'" min="1900-01-01" max="9999-12-31" '+(row?.date===''?'':'required')+'></label>'+
     '<label>金額（元）<input name="amount" inputmode="decimal" data-select-on-tap placeholder="0" value="'+(row?row.amount/100:'')+'" required></label></div>'+
     '<label>備註 · 採買人<input name="buyer" data-select-on-tap maxlength="100" placeholder="留空表示我買" value="'+html(buyer)+'"></label>'+
@@ -208,13 +210,32 @@ function openEntry(row){
       const date=data.get('date');
       if(!(date===''&&row?.date==='')&&!validDate(date))throw new Error('請填寫有效日期。');
       const entry={date,month:date?date.slice(0,7):row.month,amount,store:data.get('store'),
-        number:Number(data.get('number')??number),buyer:data.get('buyer').trim()};
+        number:Number(data.get('number')??(oldNumber?number:0)),buyer:data.get('buyer').trim()};
       await repository.commit({type:row?'edit':'add',id:row?.id??crypto.randomUUID(),row:entry,previous:row});
       month=entry.month;
       if(storeFilter&&storeFilter!==entry.store)storeFilter=entry.store;
       finish(row?'已更新支出':'已新增支出');
     });
   if(row)$('delete-entry').onclick=()=>confirmDelete(row,true);
+  else bindNumberSuggestion();
+}
+function bindNumberSuggestion(){
+  let lastContext;
+  function update(){
+    const store=form.elements.store.value, date=form.elements.date.value;
+    const entryMonth=validDate(date)?date.slice(0,7):'';
+    const context=store+':'+entryMonth;
+    // A date change within the same month must not undo a manual selection.
+    if(context===lastContext)return;
+    lastContext=context;
+    const number=suggestPurchaseNumber(Object.values(state.entries),store,entryMonth);
+    for(const input of form.querySelectorAll('input[name="number"]'))input.checked=Number(input.value)===number;
+    $('number-hint').hidden=!entryMonth||number!==null;
+  }
+  for(const input of form.querySelectorAll('input[name="store"]'))input.onchange=update;
+  form.elements.date.addEventListener('change',update);
+  form.elements.date.addEventListener('input',update);
+  update();
 }
 function confirmDelete(row,fromEditor=false){
   entrySwipe.reset();

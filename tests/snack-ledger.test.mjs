@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, payrollCopyText, previewLegacy, PURCHASE_NUMBERS, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
+import {applyCommand, checkRatio, countRoster, decodeState, fromRoster, payrollCopyText, previewLegacy, PURCHASE_NUMBERS, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, suggestPurchaseNumber, summarizePurchases, validDate} from '../apps/snack-ledger/model.mjs';
 import {CLOUD_PATH, createRepository} from '../apps/snack-ledger/storage.mjs';
 import {swipeAxis} from '../apps/snack-ledger/entry-swipe.mjs';
 
@@ -136,6 +136,25 @@ test('monthly allowance divides each store balance by purchases left out of four
   assert.equal(purchaseAllowance(0,3),0);
   assert.equal(purchaseAllowance(-50,3),0);
   assert.equal(purchaseAllowance(100000,0),null);
+});
+
+test('suggestions use the selected store and month, count actual entries, and stop after four',()=>{
+  const entries=[
+    row,
+    {...row,date:'',number:5},
+    {...row,store:'ruiguang',number:1},
+    {...row,month:'2026-11',date:'2026-11-01',number:4},
+  ];
+  assert.equal(suggestPurchaseNumber(entries,'neihu','2026-12'),3);
+  assert.equal(suggestPurchaseNumber(entries,'ruiguang','2026-12'),2);
+  assert.equal(suggestPurchaseNumber(entries,'neihu','2026-11'),2);
+  assert.equal(suggestPurchaseNumber(entries,'ruiguang','2026-11'),1);
+  assert.equal(suggestPurchaseNumber(entries,'neihu','2027-01'),1);
+  assert.equal(suggestPurchaseNumber([...entries,row],'neihu','2026-12'),4);
+  assert.equal(suggestPurchaseNumber([...entries,row,row],'neihu','2026-12'),null);
+  assert.equal(suggestPurchaseNumber(entries,'neihu',''),null);
+  assert.equal(suggestPurchaseNumber(entries,'unknown','2026-12'),null);
+  assert.equal(suggestPurchaseNumber(entries.slice(1),'neihu','2026-12'),2);
 });
 
 test('already-saved fractional budgets and balances display as whole dollars without changing their combined amount',()=>{

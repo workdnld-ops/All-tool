@@ -42,6 +42,11 @@ export function remainingPurchaseCounts(monthEntries) {
   for (const row of monthEntries) remaining[row.store] = Math.max(0,remaining[row.store]-1);
   return remaining;
 }
+export function suggestPurchaseNumber(entries,store,month) {
+  if (!storeValid(store) || !validMonth(month)) return null;
+  const left = remainingPurchaseCounts(entries.filter(row=>row.month===month))[store];
+  return left ? PURCHASE_NUMBERS[PURCHASE_NUMBERS.length-left] : null;
+}
 export function purchaseAllowance(remaining,purchasesLeft) {
   if (!purchasesLeft) return null;
   const wholeDollars = Math.round(Math.abs(remaining)/(purchasesLeft*100));
