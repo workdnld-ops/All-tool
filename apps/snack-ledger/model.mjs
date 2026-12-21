@@ -4,6 +4,7 @@ export const DEFAULT_RATIO = Object.freeze({neihu:100,ruiguang:200});
 export const PURCHASE_NUMBERS = Object.freeze([1,2,3,4]);
 const LEGACY_PURCHASE_NUMBER = 5;
 export const ROSTER_GROUPS = Object.freeze({fullTime:'正職',partTime:'兼職'});
+export const INVOICE_MARKS = Object.freeze({received:'發票取得',printed:'發票列印'});
 const validNumber = number => PURCHASE_NUMBERS.includes(number);
 const INPUT_LIMIT = 100000000;
 const storeValid = key => Object.hasOwn(STORES,key);
@@ -92,7 +93,7 @@ export function checkMoney(input, allowZero = true) {
   }
   return amount;
 }
-export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, ratios:{}, rosters:{}, copied:{}});
+export const emptyState = () => ({version:1, rate:DEFAULT_RATE, entries:{}, budgets:{}, ratios:{}, rosters:{}, copied:{}, invoiceMarks:{}});
 const optionalCents = value => value === undefined || cents(value);
 function validBudget(budget) {
   return object(budget) && ['neihu','ruiguang','count','rate'].every(key=>optionalCents(budget[key])) &&
@@ -107,6 +108,8 @@ function validEntry(row) {
       ((validNumber(row.number) || row.number === LEGACY_PURCHASE_NUMBER) && typeof row.buyer === 'string' && row.buyer.length <= 100));
 }
 const sameEntry = (a,b) => !!b && ['store','month','date','amount','note','number','buyer'].every(key=>a[key] === b[key]);
+const validMarks = marks => object(marks) &&
+  Object.entries(marks).every(([key,value])=>Object.hasOwn(INVOICE_MARKS,key)&&typeof value==='boolean');
 
 export function purchaseDetails(row) {
   if (validNumber(row?.number) || row?.number === LEGACY_PURCHASE_NUMBER) return {number:row.number,buyer:row.buyer.trim()};
@@ -131,15 +134,18 @@ export function decodeState(raw) {
   if (raw === null) return emptyState();
   const fail = () => { throw new Error('零食櫃資料格式不正確，已停止寫入。'); };
   if (!object(raw) || raw.version !== 1 || !cents(raw.rate) || raw.rate > INPUT_LIMIT) return fail();
-  const {entries = {}, budgets = {}, ratios = {}, rosters = {}, copied = {}, snackTaxText} = raw;
+  const {entries = {}, budgets = {}, ratios = {}, rosters = {}, copied = {}, invoiceMarks = {}, snackTaxText} = raw;
   if ((snackTaxText!==undefined && typeof snackTaxText!=='string') ||
-    !object(entries) || !object(budgets) || !object(ratios) || !object(rosters) || !object(copied) ||
+    !object(entries) || !object(budgets) || !object(ratios) || !object(rosters) || !object(copied) || !object(invoiceMarks) ||
     !Object.entries(entries).every(([id,row])=>idValid(id)&&validEntry(row)) ||
     !Object.entries(budgets).every(([month,budget])=>validMonth(month)&&validBudget(budget)) ||
     !Object.entries(ratios).every(([month,ratio])=>validMonth(month)&&validRatio(ratio)) ||
     !Object.entries(rosters).every(([month,roster])=>validMonth(month)&&validRoster(roster)) ||
-    !Object.entries(copied).every(([id,value])=>idValid(id)&&value===true)) return fail();
-  return {...raw,entries,budgets,ratios,rosters,copied};
+    !Object.entries(copied).every(([id,value])=>idValid(id)&&value===true) ||
+    !Object.entries(invoiceMarks).every(([id,marks])=>idValid(id)&&validMarks(marks))) return fail();
+  // Ignore marks left by a deletion from an older client.
+  const activeMarks = Object.fromEntries(Object.entries(invoiceMarks).filter(([id])=>Object.hasOwn(entries,id)));
+  return {...raw,entries,budgets,ratios,rosters,copied,invoiceMarks:activeMarks};
 }
 export function applyCommand(raw, command) {
   const state = structuredClone(decodeState(raw));
@@ -149,7 +155,10 @@ export function applyCommand(raw, command) {
     if (command.type === 'add' ? existing : !existing || !sameEntry(existing,command.previous)) {
       throw new Error('這筆支出已在其他裝置變更，請重新開啟。');
     }
-    if (command.type === 'delete') delete state.entries[command.id];
+    if (command.type === 'delete') {
+      delete state.entries[command.id];
+      delete state.invoiceMarks[command.id];
+    }
     else {
       const row = command.row && {...command.row,note:existing?.note ?? ''};
       const keepsUnknownDate = row?.date === '' && existing?.date === '' && row.month === existing.month;
@@ -160,6 +169,14 @@ export function applyCommand(raw, command) {
       }
       state.entries[command.id] = {...row,buyer:row.buyer.trim()};
     }
+  } else if (command.type === 'invoiceMark') {
+    if (!idValid(command.id) || !Object.hasOwn(state.entries,command.id)) throw new Error('這筆支出已不存在，請重新整理。');
+    if (!Object.hasOwn(INVOICE_MARKS,command.mark) || typeof command.value!=='boolean') throw new Error('發票註記格式不正確。');
+    const marks = {...state.invoiceMarks[command.id]};
+    if (command.value) marks[command.mark] = true;
+    else delete marks[command.mark];
+    if (Object.keys(marks).length) state.invoiceMarks[command.id] = marks;
+    else delete state.invoiceMarks[command.id];
   } else if (command.type === 'rate') {
     if (!cents(command.amount) || command.amount > INPUT_LIMIT) throw new Error('每人預算格式不正確。');
     state.rate = command.amount;

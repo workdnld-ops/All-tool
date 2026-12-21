@@ -1,12 +1,14 @@
-import { STORES as stores, DEFAULT_RATIO, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.6.0';
-import { connect } from './storage.mjs?v=1.6.0';
-import { bindEntrySwipe } from './entry-swipe.mjs?v=1.3.0';
+import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.7.0';
+import { connect } from './storage.mjs?v=1.7.0';
+import { bindEntrySwipe } from './entry-swipe.mjs?v=1.7.0';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
   settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   left:'<path d="m15 18-6-6 6-6"/>',right:'<path d="m9 18 6-6-6-6"/>',
   down:'<path d="m6 9 6 6 6-6"/>',plus:'<path d="M12 5v14M5 12h14"/>',
   edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
+  receipt:'<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/>',
+  printer:'<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
   x:'<path d="m18 6-12 12M6 6l12 12"/>',trash:'<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/>'
 };
 const icon=name=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[name]+'</svg>';
@@ -20,6 +22,8 @@ const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
 const PAYROLL_KEY='snack-ledger:payroll';
 const entrySwipe=bindEntrySwipe($('entries'));
+const pendingMarks=new Set();
+const markKey=(id,mark)=>id+':'+mark;
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
 let state=emptyState();
 let displayedMonths='';
@@ -67,6 +71,16 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden)refreshDate();
 });
 setInterval(refreshDate,60000);
+function invoiceButtons(id){
+  return Object.entries(INVOICE_MARKS).map(([mark,label])=>{
+    const checked=state.invoiceMarks[id]?.[mark]===true;
+    const pending=pendingMarks.has(markKey(id,mark));
+    const status=mark==='received'?(checked?'已取得發票':'尚未取得發票'):(checked?'已列印發票':'尚未列印發票');
+    return '<button type="button" class="invoice-mark" data-invoice="'+mark+'" aria-label="'+label+'" title="'+status+
+      '" aria-pressed="'+checked+'" aria-busy="'+pending+'" '+(!ready||pending?'disabled ':'')+'>'+
+      icon(mark==='received'?'receipt':'printer')+'</button>';
+  }).join('');
+}
 function render(){
   const budget=state.budgets[month];
   const roster=state.rosters[month];
@@ -115,9 +129,10 @@ function render(){
   entrySwipe.reset();
   $('entries').innerHTML=filtered.map(row=>'<div class="entry-row" data-store="'+row.store+'" data-entry="'+html(row.id)+'">'+
     '<button type="button" class="entry-delete" disabled aria-label="刪除 '+html(purchaseTitle(row))+'">刪除</button>'+
+    '<div class="entry-front">'+
     '<button type="button" '+(!ready?'disabled ':'')+'class="entry"><time datetime="'+html(row.date)+'">'+(row.date?html(row.date.slice(5).replace('-','/')):'—')+
-    '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name">'+html(purchaseTitle(row))+
-    '</span><span class="entry-amount">'+money(row.amount)+'</span><span class="entry-icon">'+icon('right')+'</span></button></div>'
+    '</time><span class="store-tag" data-store="'+row.store+'">'+stores[row.store]+'</span><span class="entry-name" title="'+html(purchaseTitle(row))+'">'+html(purchaseTitle(row))+
+    '</span><span class="entry-amount">'+money(row.amount)+'</span></button><div class="invoice-actions">'+invoiceButtons(row.id)+'</div></div></div>'
   ).join('')||'<p class="empty">'+(!loaded?'讀取帳本中…':entries.length?'此店本月沒有支出':'這個月還沒有支出紀錄')+'</p>';
   for(const id of ['settings','roster-full','roster-part','add'])$(id).disabled=!ready;
   $('copy-snack-tax').disabled=!ready&&!state.snackTaxText?.trim();
@@ -210,13 +225,30 @@ function confirmDelete(row,fromEditor=false){
   else form.querySelector('[data-action="cancel"]').focus();
 }
 $('add').onclick=()=>openEntry();
-$('entries').onclick=e=>{
+$('entries').onclick=async e=>{
   const row=e.target.closest('.entry-row'), id=row?.dataset.entry;
   if(!ready||!id||!state.entries[id])return;
   const entry={...state.entries[id],id};
   const action=e.target.closest('.entry-delete');
   if(action&&!action.disabled)confirmDelete(entry);
-  else if(e.target.closest('.entry')&&!entrySwipe.dismiss(row))openEntry(entry);
+  else if(!entrySwipe.dismiss(row)){
+    const button=e.target.closest('[data-invoice]');
+    if(button&&!button.disabled){
+      const mark=button.dataset.invoice,key=markKey(id,mark);
+      const value=state.invoiceMarks[id]?.[mark]!==true;
+      pendingMarks.add(key);
+      button.disabled=true;
+      button.setAttribute('aria-busy','true');
+      try{await repository.commit({type:'invoiceMark',id,mark,value});}
+      catch(error){notice(error.message);}
+      finally{
+        pendingMarks.delete(key);render();
+        if(e.detail===0){
+          [...$('entries').querySelectorAll('[data-invoice]')].find(el=>el.dataset.invoice===mark&&el.closest('.entry-row').dataset.entry===id)?.focus({preventScroll:true});
+        }
+      }
+    }else if(e.target.closest('.entry'))openEntry(entry);
+  }
 };
 $('filters').onclick=e=>{
   const button=e.target.closest('[data-filter]');

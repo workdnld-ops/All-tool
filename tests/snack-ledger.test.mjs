@@ -170,6 +170,35 @@ test('expense CRUD moves dates across months, rejects stale edits and validates 
   assert.deepEqual(decodeState({version:1,rate:15000}).entries,{});
 });
 
+test('invoice marks default to pending and are independently saved without changing the expense or budget',()=>{
+  const original=applyCommand(null,{type:'add',id:'a',row});
+  assert.deepEqual(original.invoiceMarks,{});
+  const mark=(state,field,value)=>applyCommand(state,{type:'invoiceMark',id:'a',mark:field,value});
+  const received=mark(original,'received',true);
+  const both=mark(received,'printed',true);
+  assert.deepEqual(both.invoiceMarks,{a:{received:true,printed:true}});
+  assert.deepEqual(both.entries,original.entries);
+  assert.deepEqual(both.budgets,original.budgets);
+  assert.deepEqual(original.invoiceMarks,{});
+  assert.deepEqual(mark(both,'received',false).invoiceMarks,{a:{printed:true}});
+  assert.deepEqual(mark(mark(both,'received',false),'printed',false).invoiceMarks,{});
+  assert.throws(()=>mark(both,'other',true),/發票註記/);
+  assert.throws(()=>mark(both,'received','true'),/發票註記/);
+});
+
+test('invoice marks survive stale expense edits and moves, but are removed with deleted expenses',()=>{
+  let state=applyCommand(null,{type:'add',id:'a',row});
+  state=applyCommand(state,{type:'invoiceMark',id:'a',mark:'received',value:true});
+  const changed={...row,store:'ruiguang',month:'2027-01',date:'2027-01-02'};
+  state=applyCommand(state,{type:'edit',id:'a',previous:row,row:changed});
+  assert.deepEqual(decodeState(JSON.parse(JSON.stringify(state))).invoiceMarks,{a:{received:true}});
+  state=applyCommand(state,{type:'delete',id:'a',previous:changed});
+  assert.deepEqual(state.invoiceMarks,{});
+  assert.throws(()=>applyCommand(state,{type:'invoiceMark',id:'a',mark:'received',value:true}),/不存在/);
+  assert.deepEqual(decodeState({...state,invoiceMarks:{a:{printed:true}}}).invoiceMarks,{});
+  assert.throws(()=>decodeState({...state,invoiceMarks:{a:{printed:1}}}),/資料格式/);
+});
+
 test('purchase titles append only the chosen number and trimmed buyer; monthly totals group buyers in two buckets',()=>{
   const self = {...row, buyer:'   ', amount:34400};
   const other = {...row,store:'ruiguang',number:5,buyer:' Jacob ',amount:7300};

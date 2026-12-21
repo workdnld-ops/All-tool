@@ -30,14 +30,14 @@ export function bindEntrySwipe(container){
     suppressedRow=null;
     actionTap=null;
     const row=event.target.closest('.entry-row');
-    const entry=event.target.closest('.entry');
+    const entry=event.target.closest('.entry-front');
     if(openRow!==row)setOpen(null);
     const action=event.target.closest('.entry-delete');
     if(row&&row===openRow&&action&&!action.disabled&&event.pointerType==='touch'){
       actionTap={action,pointer:event.pointerId,x:event.clientX,y:event.clientY};
       return;
     }
-    if(!entry||entry.disabled||!row||!container.contains(row))return;
+    if(!entry||event.target.closest('button')?.disabled||!row||!container.contains(row))return;
     gesture={row,pointer:event.pointerId,x:event.clientX,y:event.clientY,axis:'',wasOpen:openRow===row,
       width:row.querySelector('.entry-delete').offsetWidth};
   });
