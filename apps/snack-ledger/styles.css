@@ -1,8 +1,10 @@
   :root{color-scheme:light;--bg:#f5f6f4;--paper:#fff;--ink:#202a25;--muted:#53625a;--line:#dce3de;--accent:#215c44;--green:#eaf4ec;--blue:#eaf2fa;--n-ink:#25583e;--r-ink:#245374;--danger:#a52535}
   *{box-sizing:border-box}
+  html,body{touch-action:pan-y;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
   button,input,select,textarea{font:inherit;color:inherit}
-  button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-height:40px;padding:7px 12px;font-weight:650;cursor:pointer;touch-action:manipulation}
+  input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+  button{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-height:40px;padding:7px 12px;font-weight:650;cursor:pointer;touch-action:pan-y}
   .toolbox-link{text-decoration:none;color:inherit;display:grid;place-items:center;border:1px solid var(--line);background:var(--paper);min-height:40px;border-radius:8px;font-size:14px;font-weight:650;padding:0 10px;white-space:nowrap}
   .toolbox-link:hover,button:hover{background:#ecf1ee}
   .toolbox-link:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #287f60;outline-offset:2px}
@@ -67,8 +69,8 @@
   .entry-row{--entry-action-width:74px;position:relative;overflow:hidden;isolation:isolate;--entry-bg:#eef6ef;--entry-hover:#e4f0e6}
   .entry-row[data-store="ruiguang"]{--entry-bg:#eef4fb;--entry-hover:#e2edf9}
   .entry-row+.entry-row{border-top:1px solid var(--line)}
-  .entry-front{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:var(--entry-bg);padding-right:5px;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform:translateX(var(--entry-offset,0px));transition:transform .16s ease-out}
-  .entry{border:0;border-radius:0;width:100%;min-width:0;min-height:52px;display:grid;grid-template-columns:40px 39px minmax(0,1fr) auto;gap:7px;align-items:center;padding:9px 6px 9px 12px;text-align:left;font-weight:500;background:transparent;touch-action:pan-y pinch-zoom}
+  .entry-front{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;background:var(--entry-bg);padding-right:5px;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform:translateX(var(--entry-offset,0px));transition:transform .16s ease-out}
+  .entry{border:0;border-radius:0;width:100%;min-width:0;min-height:52px;display:grid;grid-template-columns:40px 39px minmax(0,1fr) auto;gap:7px;align-items:center;padding:9px 6px 9px 12px;text-align:left;font-weight:500;background:transparent;touch-action:pan-y}
   .entry:hover{background:var(--entry-hover)}
   .entry:focus-visible{outline-offset:-3px}
   .entry-row.is-open{--entry-offset:calc(0px - var(--entry-action-width))}
@@ -84,7 +86,7 @@
   .entry-name{font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .entry-amount{text-align:right;font-size:15px;font-weight:780;font-variant-numeric:tabular-nums;white-space:nowrap}
   .invoice-actions{display:flex;align-items:center;gap:3px}
-  .invoice-mark{position:relative;width:36px;min-height:38px;padding:0;border-color:transparent;background:transparent;color:#65736b;touch-action:pan-y pinch-zoom}
+  .invoice-mark{position:relative;width:36px;min-height:38px;padding:0;border-color:transparent;background:transparent;color:#65736b;touch-action:pan-y}
   .invoice-mark[aria-pressed="true"]{border-color:#b4d5c1;background:#d9eee0;color:#1e7049}
   .invoice-mark[aria-pressed="true"]::after{content:"";position:absolute;right:4px;bottom:4px;width:8px;height:4px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);background:#d9eee0}
   .invoice-mark:focus-visible{outline-offset:-2px}

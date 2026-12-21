@@ -241,6 +241,7 @@
 
   <script type="module">
     import { STORE_OPTIONS, subscribeCleaningRecords } from "./cleaning-data.js?v=cleaning-v6";
+    import { cleaningStoreHeading } from "./cleaning-message.mjs?v=1";
 
     const status = document.getElementById("status");
     const storeTabs = document.getElementById("store-tabs");
@@ -347,7 +348,7 @@
 
     function lineForStoredStore(record, storeOption) {
       const storeRecord = record.stores?.[storeOption.id] || {};
-      const lines = [storeRecord.storeName || storeOption.name];
+      const lines = [cleaningStoreHeading(storeOption.id, storeRecord.storeName || storeOption.name)];
       const groups = new Map();
       const taskIds = [
         ...(storeRecord.taskIds || []),

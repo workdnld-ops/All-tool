@@ -402,6 +402,7 @@
       subscribeStaff,
       subscribeTasks,
     } from "./cleaning-data.js?v=cleaning-v7";
+    import { cleaningStoreHeading } from "./cleaning-message.mjs?v=1";
 
     const status = document.getElementById("status");
     const startTime = document.getElementById("start-time");
@@ -741,7 +742,7 @@
 
     function lineForStore(store) {
       const storePlan = plan[store.id];
-      const lines = [store.name];
+      const lines = [cleaningStoreHeading(store.id, store.name)];
       const groups = new Map();
       for (const taskId of storePlan.taskIds) {
         const task = findTask(taskId);

@@ -1,6 +1,7 @@
 import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, PURCHASE_NUMBERS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.7.0';
 import { connect } from './storage.mjs?v=1.7.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.7.0';
+import { protectPageGestures } from './touch-guard.mjs?v=1';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
 const paths={
   settings:'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -22,6 +23,7 @@ const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
 const PAYROLL_KEY='snack-ledger:payroll';
 const entrySwipe=bindEntrySwipe($('entries'));
+protectPageGestures(entrySwipe.reset);
 const pendingMarks=new Set();
 const markKey=(id,mark)=>id+':'+mark;
 let month=current, storeFilter='', timer, submit=null, repository, ready=false, busy=false, loaded=false;
