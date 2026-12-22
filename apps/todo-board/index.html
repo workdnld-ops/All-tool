@@ -641,7 +641,7 @@
       <div>
         <div class="title-line">
           <h1>待辦事項</h1>
-          <span class="version">v7.18.0</span>
+          <span class="version">v7.19.0</span>
           <span class="status" id="status">讀取待辦卡片中...</span>
         </div>
       </div>
@@ -681,6 +681,10 @@
         <label class="full">
           標題
           <input id="title-input" type="text" inputmode="text" enterkeyhint="done" required maxlength="80" autocomplete="off" autocapitalize="sentences">
+        </label>
+        <label class="full">
+          卡片匣
+          <select id="box-input" required></select>
         </label>
         <label class="check-row pin-row full">
           <input class="check-box" id="pinned-input" type="checkbox">
@@ -740,6 +744,7 @@
         <button class="button" id="cancel-card" type="button">取消</button>
         <button class="button danger" id="delete-card" type="button">刪除</button>
       </div>
+      <p id="card-form-error" class="card-meta" role="alert" hidden></p>
     </form>
   </section>
 
@@ -777,10 +782,12 @@
     const form = document.getElementById("card-form");
     const modalTitle = document.getElementById("modal-title");
     const deleteButton = document.getElementById("delete-card");
+    const formError = document.getElementById("card-form-error");
     const weekdayGrid = document.getElementById("weekday-grid");
 
     const fields = {
       title: document.getElementById("title-input"),
+      boxId: document.getElementById("box-input"),
       dueDate: document.getElementById("due-input"),
       notes: document.getElementById("notes-input"),
       pinned: document.getElementById("pinned-input"),
@@ -1159,6 +1166,16 @@
       render();
     }
 
+    function populateBoxChoices(selected, originalBoxId = "") {
+      fields.boxId.replaceChildren(...state.boxes.map((box) => new Option(box.name, box.id)));
+      if (originalBoxId && !state.boxes.some((box) => box.id === originalBoxId)) {
+        fields.boxId.add(new Option("原卡片匣（尚未同步）", originalBoxId));
+      }
+      fields.boxId.value = [...fields.boxId.options].some((option) => option.value === selected)
+        ? selected
+        : originalBoxId || activeBoxId();
+    }
+
     function openModal(card = null) {
       if (dragState.kind) finishSort();
       document.body.classList.remove("sorting");
@@ -1171,6 +1188,7 @@
         dueDate: defaultDateForActiveMonth(),
       }, "");
       fields.title.value = editing ? draft.title : "";
+      populateBoxChoices(draft.boxId, card?.boxId);
       fields.dueDate.value = draft.dueDate;
       fields.notes.value = draft.notes;
       fields.pinned.checked = draft.pinned;
@@ -1179,6 +1197,7 @@
       fields.recurrenceInterval.value = draft.recurrence.interval;
       fields.monthMode.value = draft.recurrence.monthMode;
       state.selectedWeekdays = new Set(draft.recurrence.weekdays || []);
+      formError.hidden = true;
       renderRecurrenceControls();
       modal.classList.add("open");
       resizeNotes();
@@ -1191,13 +1210,25 @@
       state.selectedWeekdays = new Set();
     }
 
+    function orderForBox(existing, boxId, pinned) {
+      const moved = Boolean(existing && existing.boxId !== boxId);
+      const completed = existing?.completed === true;
+      if (!moved && (completed || !pinned || existing?.pinned === true)) return existing?.order;
+      if (!completed && !pinned) return undefined;
+      return state.cards
+        .filter((card) => card.id !== existing?.id && card.boxId === boxId &&
+          (completed ? card.completed : !card.completed && card.pinned))
+        .reduce((highest, card) => Math.max(highest, card.order), -1) + 1;
+    }
+
     function formCard() {
       const existing = state.cards.find((card) => card.id === state.editingId);
-      const boxId = existing?.boxId || activeBoxId();
+      if (state.editingId && !existing) throw new Error("這張卡片已不存在，請重新開啟。");
+      const boxId = fields.boxId.value;
+      if (!boxId || (!state.boxes.some((box) => box.id === boxId) && boxId !== existing?.boxId)) {
+        throw new Error("請選擇有效的卡片匣。");
+      }
       const pinned = fields.pinned.checked;
-      const nextPinnedOrder = state.cards
-        .filter((card) => card.boxId === boxId && !card.completed && card.pinned && card.id !== existing?.id)
-        .reduce((highest, card) => Math.max(highest, card.order), -1) + 1;
       return normalizeCard({
         ...(existing || {}),
         id: state.editingId,
@@ -1208,7 +1239,7 @@
         completed: existing?.completed === true,
         completedAt: existing?.completedAt || "",
         pinned,
-        order: pinned && existing?.pinned !== true ? nextPinnedOrder : existing?.order,
+        order: orderForBox(existing, boxId, pinned),
         reminder: {
           enabled: fields.reminderEnabled.checked,
           daysBefore: existing?.reminder?.daysBefore || 0,
@@ -1339,10 +1370,43 @@
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const card = formCard();
-      await saveCard(card);
-      closeModal();
-      setStatus("卡片已儲存。");
+      const button = form.querySelector('button[type="submit"]');
+      if (button.disabled) return;
+      formError.hidden = true;
+      let card;
+      try {
+        card = formCard();
+      } catch (error) {
+        formError.textContent = error.message;
+        formError.style.color = "var(--danger)";
+        formError.hidden = false;
+        return;
+      }
+      const controls = [...form.querySelectorAll("button, input, textarea, select")].filter((control) => !control.disabled);
+      controls.forEach((control) => { control.disabled = true; });
+      try {
+        const changedBox = card.boxId !== activeBoxId();
+        await saveCard(card);
+        closeModal();
+        if (changedBox) {
+          state.activeBoxId = card.boxId;
+          state.activeTab = card.completed ? "done" : "open";
+          const dueMonth = monthKeyFromDateKey(card.dueDate);
+          if (card.reminder.enabled && (dueMonth > state.activeMonth || card.completed && dueMonth !== state.activeMonth)) {
+            state.activeMonth = dueMonth;
+          }
+          localStorage.setItem(ACTIVE_BOX_STORAGE_KEY, state.activeBoxId);
+          localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, state.activeTab);
+          render();
+        }
+        setStatus(changedBox ? "卡片已儲存至所選卡片匣。" : "卡片已儲存。");
+      } catch (error) {
+        formError.textContent = "卡片儲存失敗，請確認連線後重試。";
+        formError.style.color = "var(--danger)";
+        formError.hidden = false;
+      } finally {
+        controls.forEach((control) => { control.disabled = false; });
+      }
     });
 
     deleteButton.addEventListener("click", async () => {
@@ -1386,7 +1450,12 @@
 
     subscribeBoxes(
       (boxes) => {
+        const selected = fields.boxId.value;
         state.boxes = boxes;
+        if (modal.classList.contains("open")) {
+          const original = state.cards.find((card) => card.id === state.editingId);
+          populateBoxChoices(selected, original?.boxId);
+        }
         localStorage.setItem(BOX_CACHE_KEY, JSON.stringify(boxes));
         render();
       },
