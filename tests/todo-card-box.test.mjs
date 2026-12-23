@@ -59,3 +59,10 @@ test("completed cards keep their completion state, and new cards can choose a di
   assert.equal(fresh.boxId,"other");
   assert.equal(fresh.completed,false);
 });
+
+test("moving a card leaves the current box, tab, and month unchanged",()=>{
+  const submit=html.match(/form\.addEventListener\("submit", async \(event\) => \{[\s\S]*?^    \}\);/m)[0];
+  assert.match(submit,/await saveCard\(card\)/);
+  assert.doesNotMatch(submit,/state\.active(BoxId|Tab|Month)\s*=/);
+  assert.match(source("focusTargetCard"), /cardId === focusedCardId/);
+});

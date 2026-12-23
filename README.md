@@ -12,6 +12,7 @@
 - `apps/schedule-record`：我的班表，貼上 Google Sheet 週班表與排休資料後輸出 Line 可用文字；`apps/schedule-record/view/` 是只讀行事曆隱藏網址，點選上班日期可顯示提前 90 分鐘的出發時間。
 - `apps/acceptance-form`：驗收單編輯、即時預覽與 A4 橫式 PDF 匯出。
 - `apps/leave-lottery`：多日期休假抽籤，共用打掃安排同仁名單並保存抽籤紀錄。
+- `apps/member-tracking`：會員追蹤，記錄會員姓名、聯絡日期、訂金、待確認事項與完成狀態。正式資料由已登入的 API 及獨立 D1 資料庫同步；原站 JSON 備份可合併匯入。
 
 ## 2026-11 工具設定與用量統計
 

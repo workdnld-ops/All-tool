@@ -18,6 +18,7 @@ const copyItems = [
   ["apps/celebration-calculator", "apps/celebration-calculator"],
   ["apps/schedule-record", "apps/schedule-record"],
   ["apps/staff-parking", "apps/staff-parking"],
+  ["apps/member-tracking", "apps/member-tracking"],
   ["apps/todo-board", "apps/todo-board"],
   ["apps/cash-change-planner", "apps/cash-change-planner"],
   ["apps/store-cost-sharing", "apps/store-cost-sharing"],

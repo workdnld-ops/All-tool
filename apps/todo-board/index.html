@@ -641,7 +641,7 @@
       <div>
         <div class="title-line">
           <h1>待辦事項</h1>
-          <span class="version">v7.19.0</span>
+          <span class="version">v7.19.1</span>
           <span class="status" id="status">讀取待辦卡片中...</span>
         </div>
       </div>
@@ -1137,9 +1137,10 @@
       updateBadge();
     }
 
+    let focusedCardId = "";
     function focusTargetCard() {
       const cardId = new URLSearchParams(location.search).get("card");
-      if (!cardId) return;
+      if (!cardId || cardId === focusedCardId) return;
       const card = state.cards.find((item) => item.id === cardId);
       if (card && card.boxId !== state.activeBoxId) {
         state.activeBoxId = card.boxId;
@@ -1154,6 +1155,7 @@
       }
       const element = document.querySelector(`[data-card-id="${CSS.escape(cardId)}"]`);
       if (!element) return;
+      focusedCardId = cardId;
       element.classList.add("target");
       element.scrollIntoView({ block: "center", behavior: "smooth" });
       window.setTimeout(() => element.classList.remove("target"), 2200);
@@ -1388,17 +1390,6 @@
         const changedBox = card.boxId !== activeBoxId();
         await saveCard(card);
         closeModal();
-        if (changedBox) {
-          state.activeBoxId = card.boxId;
-          state.activeTab = card.completed ? "done" : "open";
-          const dueMonth = monthKeyFromDateKey(card.dueDate);
-          if (card.reminder.enabled && (dueMonth > state.activeMonth || card.completed && dueMonth !== state.activeMonth)) {
-            state.activeMonth = dueMonth;
-          }
-          localStorage.setItem(ACTIVE_BOX_STORAGE_KEY, state.activeBoxId);
-          localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, state.activeTab);
-          render();
-        }
         setStatus(changedBox ? "卡片已儲存至所選卡片匣。" : "卡片已儲存。");
       } catch (error) {
         formError.textContent = "卡片儲存失敗，請確認連線後重試。";
