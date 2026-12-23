@@ -23,6 +23,18 @@ test("original-format backups preserve multiple names, pending tasks, and comple
   assert.equal(periodOf(example,new Date("2026-12-22T01:00:00Z")),"today");
 });
 
+test("optional deposit status preserves unset, unpaid and paid records independently",()=>{
+  const unset={...example,deposit:null};
+  assert.deepEqual(normalizeRecords([unset]),[unset]);
+  assert.deepEqual(normalizeRecords([example]),[example]);
+  const paid={...example,deposit:true};
+  assert.deepEqual(normalizeRecords([paid]),[{...paid,pending:["contract"]}]);
+  assert.throws(()=>normalizeRecords([{...example,deposit:"false"}]));
+  assert.throws(()=>normalizeRecords([{...example,deposit:undefined}]));
+  const cancelled={...unset,updatedAt:"2026-12-22T00:00:00.000Z"};
+  assert.deepEqual(mergeBackup([example],[cancelled]),[cancelled]);
+});
+
 test("private member API persists synced records, rejects unauthorized or stale writes, and keeps data separate",async()=>{
   const sql = new DatabaseSync(":memory:");
   sql.exec(readFileSync(new URL("../server/member-tracking.sql",import.meta.url),"utf8"));
@@ -44,7 +56,8 @@ test("private member API persists synced records, rejects unauthorized or stale 
     assert.equal((await write(0,[example,example])).status,400);
     assert.deepEqual(await (await write(0,[example])).json(),{revision:1});
     assert.equal((await write(0,[])).status,409);
-    const changed={...example,completed:true};
+    assert.deepEqual(await (await read()).json(),{revision:1,records:[example]});
+    const changed={...example,deposit:null,completed:true};
     assert.deepEqual(await (await write(1,[changed])).json(),{revision:2});
     assert.equal((await write(1,[example])).status,409);
     const response=await read();

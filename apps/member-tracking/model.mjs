@@ -42,7 +42,7 @@ export function normalizeRecords(raw) {
       record.names.some(name=>typeof name !== "string" || !name.trim() || name.length > 100) ||
       !validDate(record.date) || !validTime(record.time ?? "") ||
       !timestamp(record.createdAt) || !timestamp(record.updatedAt) ||
-      typeof record.deposit !== "boolean" || typeof record.completed !== "boolean" ||
+      (record.deposit !== null && typeof record.deposit !== "boolean") || typeof record.completed !== "boolean" ||
       typeof record.notes !== "string" || record.notes.length > 2000 ||
       !Array.isArray(record.pending) || record.pending.some(key=>!Object.hasOwn(TASKS,key)) ||
       (record.customTasks !== undefined && (!Array.isArray(record.customTasks) || record.customTasks.length>50 ||
