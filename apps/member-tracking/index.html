@@ -80,13 +80,6 @@ header.top{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-are
 .record-details{gap:4px;line-height:1.3}
 .deposit,.task-tag{font-size:12px;padding:3px 6px;border-radius:5px}
 .pending-label{font-size:12px}
-.record-task{display:inline-flex;align-items:center;gap:4px;min-height:30px;max-width:100%;padding:3px 6px;border-radius:5px;border:1px solid #d4dfd9;background:#f7faf8;color:#354d44;font-size:12px;font-weight:650;text-align:left;overflow-wrap:anywhere}
-.record-task .task-indicator{width:14px;height:14px;flex:none;display:grid;place-items:center;border:1.5px solid #84978e;border-radius:3px}
-.record-task .task-indicator svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;visibility:hidden}
-.record-task[aria-pressed="true"]{background:#e4f1e9;border-color:#c7e0d1;color:#2b6848}
-.record-task[aria-pressed="true"] .task-indicator{background:#287a51;border-color:#287a51;color:#fff}
-.record-task[aria-pressed="true"] .task-indicator svg{visibility:visible}
-.record-task:active:not(:disabled){background:#dceee4}
 .record-note{color:var(--muted);font-size:13px;line-height:1.35;margin:0;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 @media(max-width:380px){
   .header-actions .primary{padding:0 7px}
@@ -150,7 +143,7 @@ header.top{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-are
 </div>
 <script type="module">
 'use strict';
-import {TASKS,localDate,validDate,validTime,dayDiff,periodOf,compareRecords,normalizeCustomTasks,normalizeRecords,mergeBackup,setTaskPending} from './model.mjs?v=2';
+import {TASKS,localDate,validDate,validTime,dayDiff,periodOf,compareRecords,normalizeCustomTasks,normalizeRecords,mergeBackup} from './model.mjs?v=3';
 const $=id=>document.getElementById(id),pad=n=>String(n).padStart(2,'0');
 let records=[],view='active',filterPeriod='',editingId=null,formDeposit=false,toastTimer=null,installPrompt=null;
 let revision=0,ready=false,loaded=false,reading=false,saving=false;
@@ -165,7 +158,7 @@ function syncControls(){
   $('completeRecord').disabled=!canWrite();
   $('deleteRecord').disabled=!canWrite();
   $('cancelEdit').disabled=saving;
-  document.querySelectorAll('.record-edit,.record-task').forEach(button=>{button.disabled=!canWrite();});
+  document.querySelectorAll('.record-edit').forEach(button=>{button.disabled=!canWrite();});
 }
 function errorMessage(text){
   if(!$('editOverlay').hidden){$('formError').textContent=text;$('formError').hidden=false;}
@@ -223,30 +216,6 @@ async function saveRecords(next){
 function formatDate(date){const [y,m,d]=date.split('-').map(Number),day=new Date(y,m-1,d).getDay();return y+'/'+pad(m)+'/'+pad(d)+'（'+'日一二三四五六'[day]+'）';}
 function dueLabel(r,now){if(r.completed)return'已完成';const n=dayDiff(r.date,now);if(n<0)return'逾期 '+Math.abs(n)+' 天';if(n===0)return periodOf(r,now)==='overdue'?'今天・已逾時':'今天';if(n===1)return'明天';return n+' 天後';}
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-async function changeConfirmation(id,kind,key,pending){
- if(!canWrite())return;
- const existing=records.find(record=>record.id===id);
- if(!existing)return;
- let next;
- try{next=setTaskPending(existing,kind,key,pending);}catch{showToast('無法更新此確認事項');return;}
- if(next===existing)return;
- const saved=await saveRecords(records.map(record=>record.id===id?next:record));
- if(!saved&&!ready)refreshCloud();
-}
-function confirmationButton(record,kind,key,label,pending){
- const button=make('button','record-task');
- button.type='button';button.disabled=!canWrite();
- button.dataset.taskKind=kind;button.dataset.taskKey=key;
- button.setAttribute('aria-label',label);
- button.setAttribute('aria-pressed',String(!pending));
- button.title=pending?'標記已確認':'恢復待確認';
- const indicator=make('span','task-indicator');
- indicator.setAttribute('aria-hidden','true');
- indicator.innerHTML='<svg viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></svg>';
- button.append(indicator,make('span','',label));
- button.addEventListener('click',()=>changeConfirmation(record.id,kind,key,!pending));
- return button;
-}
 function renderCard(r,now){
  const g=r.completed?'completed':periodOf(r,now),card=make('article','record '+g),head=make('div','record-head');
  card.dataset.recordId=r.id;
@@ -256,13 +225,14 @@ function renderCard(r,now){
  edit.type='button';edit.title='編輯';edit.setAttribute('aria-label','編輯 '+r.names.join('、'));edit.disabled=!canWrite();
  edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>';
  edit.addEventListener('click',()=>openEditor(r.id));head.append(name,make('span','due-tag '+g,dueLabel(r,now)),when,edit);card.append(head);
- const details=make('div','record-details');details.setAttribute('role','group');details.setAttribute('aria-label','訂金與確認事項');
+ const details=make('div','record-details');details.setAttribute('aria-label','訂金與待確認事項');
  details.append(make('span','deposit'+(r.deposit?' yes':''),r.deposit?'已留訂金':'未留訂金'));
- for(const [key,label] of Object.entries(TASKS)){
-   if(key==='deposit'&&r.deposit)continue;
-   details.append(confirmationButton(r,'standard',key,label,r.pending.includes(key)));
- }
- for(const task of r.customTasks||[])details.append(confirmationButton(r,'custom',task.text,task.text,task.pending));
+ details.append(make('span','pending-label','待確認：'));
+ const custom=(r.customTasks||[]).filter(task=>task.pending);
+ if(r.pending.length||custom.length){
+   for(const key of r.pending)details.append(make('span','task-tag',TASKS[key]));
+   for(const task of custom)details.append(make('span','task-tag custom',task.text));
+ }else details.append(make('span','task-tag none','無待確認事項'));
  card.append(details);
  if(r.notes){const note=make('p','record-note',r.notes);note.title=r.notes;card.append(note);}
  return card;

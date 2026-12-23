@@ -66,21 +66,3 @@ export function mergeBackup(records, imported) {
   }
   return normalizeRecords([...byId.values()]);
 }
-
-export function setTaskPending(record,kind,key,pending,now=new Date()) {
-  if (typeof pending !== "boolean" || !record) throw Error("invalid task");
-  if (kind === "standard") {
-    if (!Object.hasOwn(TASKS,key) || key==="deposit" && record.deposit && pending) throw Error("invalid task");
-    if (record.pending.includes(key) === pending) return record;
-    const next=new Set(record.pending);
-    if(pending)next.add(key);else next.delete(key);
-    return {...record,pending:[...next],updatedAt:now.toISOString()};
-  }
-  if(kind==="custom"){
-    const task=(record.customTasks||[]).find(item=>item.text===key);
-    if(!task)throw Error("invalid task");
-    if(task.pending===pending)return record;
-    return {...record,customTasks:record.customTasks.map(item=>item.text===key?{...item,pending}:item),updatedAt:now.toISOString()};
-  }
-  throw Error("invalid task");
-}
