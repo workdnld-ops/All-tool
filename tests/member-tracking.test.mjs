@@ -62,3 +62,14 @@ test("the integrated interface keeps backup actions, removes local-only persiste
   assert.match(html,/mergeBackup\(records,imported\)/);
   assert.doesNotMatch(html,/localStorage|sessionStorage|register\('\.[/]sw\.js'/);
 });
+
+test("compact cards keep edit and full notes available without a separate footer",()=>{
+  const html=readFileSync(new URL("../apps/member-tracking/index.html",import.meta.url),"utf8");
+  const card=html.slice(html.indexOf("function renderCard("),html.indexOf("function render(){"));
+  assert.doesNotMatch(card,/record-footer/);
+  assert.match(card,/record-actions/);
+  assert.match(card,/edit\.addEventListener\('click',\(\)=>openEditor\(r\.id\)\)/);
+  assert.match(card,/make\('p','record-note',r\.notes\)/);
+  assert.match(html,/\$\('notes'\)\.value=r\?r\.notes:''/);
+  assert.match(html,/\$\('filterNote'\)\.hidden=!query&&!filterPeriod/);
+});

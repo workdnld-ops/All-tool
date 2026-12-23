@@ -29,7 +29,7 @@ main{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
 .list{padding:2px calc(20px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
 .group-heading{margin:15px 1px 9px;font-size:.86rem;font-weight:760;color:var(--muted);display:flex;align-items:center;gap:7px}.group-heading:first-child{margin-top:3px}.group-heading::after{content:"";height:1px;flex:1;background:var(--line)}.group-heading.overdue{color:var(--overdue)}.group-heading.today{color:var(--today)}
 .record{background:#fff;border:1px solid var(--line);border-left:4px solid #96b5a8;border-radius:15px;box-shadow:var(--shadow);padding:15px 15px 13px;margin-bottom:10px;display:flex;flex-direction:column;gap:12px}.record.overdue{border-left-color:#d06b60}.record.today{border-left-color:#dcaa53}.record.completed{border-left-color:#aab8b2}.record-head{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}.record-main{min-width:0;flex:1}.name{font-weight:790;font-size:1.13rem;line-height:1.38;overflow-wrap:anywhere;margin:0 0 6px}.when{display:flex;align-items:center;gap:6px;font-size:.87rem;color:var(--muted);flex-wrap:wrap;font-variant-numeric:tabular-nums}.when svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;flex:none}.due-tag{font-weight:740;white-space:nowrap;font-size:.8rem;border-radius:7px;padding:5px 8px;background:var(--accent-soft);color:var(--accent);align-self:flex-start;flex:none}.due-tag.overdue{background:var(--overdue-soft);color:var(--overdue)}.due-tag.today{background:var(--today-soft);color:var(--today)}.due-tag.completed{background:#e8ecea;color:#566b63}
-.record-details{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.deposit{font-size:.82rem;font-weight:700;background:#f1f3f2;color:#60716a;padding:6px 9px;border-radius:7px;white-space:nowrap}.deposit.yes{background:var(--accent-soft);color:var(--accent)}.pending-label{font-size:.8rem;color:var(--muted);font-weight:650;white-space:nowrap}.task-tag{font-size:.82rem;color:#354d44;background:#edf1ef;border-radius:7px;padding:6px 8px;white-space:nowrap}.task-tag.none{background:none;color:var(--muted);padding-left:0}.record-footer{display:flex;justify-content:flex-end;border-top:1px solid var(--line);padding-top:7px;gap:10px}.text-button{color:var(--accent);font-weight:750;font-size:.87rem;padding:8px 9px;border-radius:8px;min-height:34px}.text-button:active{background:var(--accent-soft)}
+.record-details{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.deposit{font-size:.82rem;font-weight:700;background:#f1f3f2;color:#60716a;padding:6px 9px;border-radius:7px;white-space:nowrap}.deposit.yes{background:var(--accent-soft);color:var(--accent)}.pending-label{font-size:.8rem;color:var(--muted);font-weight:650;white-space:nowrap}.task-tag{font-size:.82rem;color:#354d44;background:#edf1ef;border-radius:7px;padding:6px 8px;white-space:nowrap}.task-tag.none{background:none;color:var(--muted);padding-left:0}
 .empty{display:flex;flex-direction:column;align-items:center;text-align:center;min-height:260px;justify-content:center;padding:28px 18px;color:var(--muted);gap:10px}.empty-icon{display:grid;place-items:center;background:#e6efeb;border-radius:21px;width:59px;height:59px;color:var(--accent);margin-bottom:4px}.empty-icon svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75}.empty h2{font-size:1.1rem;color:var(--ink);margin:0;font-weight:770}.empty p{margin:0;font-size:.9rem;line-height:1.55}.empty .primary{margin-top:8px}
 .overlay{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;background:#1228206b;z-index:20;padding:0;overflow:hidden;touch-action:manipulation}.sheet{background:var(--surface);width:100%;max-width:620px;border-radius:23px 23px 0 0;max-height:calc(var(--app-height) - env(safe-area-inset-top) - 10px);min-height:0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -8px 45px #17302a20}.sheet-head{padding:16px 18px 13px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);flex-shrink:0}.sheet-head h2{font-size:1.17rem;margin:0;font-weight:820}.close-button{color:var(--muted);font-weight:750;padding:8px 10px;border-radius:9px;background:#eff2f0;font-size:.89rem;min-height:39px}.sheet-body{padding:18px 19px 20px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;-webkit-overflow-scrolling:touch;min-height:0;flex:1}.field{margin-bottom:20px}.field:last-child{margin-bottom:0}.field-label{display:block;font-size:.92rem;color:var(--ink);font-weight:750;margin-bottom:9px}.field-label small{font-weight:500;color:var(--muted);font-size:.83rem}.input{width:100%;min-height:47px;padding:11px 12px;border:1px solid #d7e0db;background:#f8faf9;border-radius:10px;color:var(--ink);outline:0;font-size:16px}.input:focus{border-color:#428b74;background:#fff}.input.invalid{border-color:#cc5146}.name-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}.name-row .input{flex:1;min-width:0}.remove-name{width:43px;height:45px;border:1px solid var(--line);background:#f1f3f2;border-radius:10px;color:var(--muted);font-size:1.15rem;flex:none}.add-name{border:1px dashed #9ab9ac;color:var(--accent);font-weight:740;min-height:43px;border-radius:10px;width:100%;font-size:.9rem}.date-row{display:grid;grid-template-columns:1.3fr 1fr;gap:10px}.date-row .field-label{margin-bottom:7px}.segmented{display:grid;grid-template-columns:1fr 1fr;gap:7px}.segment{min-height:47px;border:1px solid var(--line);background:#f3f5f4;border-radius:10px;color:var(--muted);font-weight:740;font-size:.95rem}.segment.active{background:var(--accent-soft);color:var(--accent);border-color:#9abfaf}
 .checks{display:flex;flex-direction:column;gap:8px}.check-row{display:flex;align-items:center;gap:11px;min-height:48px;padding:10px 12px;background:#f7f9f8;border:1px solid var(--line);border-radius:10px;font-size:.98rem;font-weight:620;cursor:pointer}.check-row input{appearance:none;width:23px;height:23px;border:2px solid #b4c4bd;border-radius:6px;background:#fff;margin:0;flex:none;position:relative;touch-action:manipulation}.check-row input:checked{background:var(--accent);border-color:var(--accent)}.check-row input:checked::after{content:"";display:block;width:10px;height:6px;border:solid #fff;border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);position:absolute;left:4px;top:4px}.check-row:has(input:checked){background:#f0f7f3;border-color:#c5dcd0}.check-row.disabled{opacity:.45;cursor:default}.inline-hint{font-size:.82rem;color:var(--muted);line-height:1.5;margin:8px 0 0}
@@ -43,11 +43,63 @@ main{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
 .toolbox-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--ink);border:1px solid var(--line);background:white;padding:0 9px;border-radius:8px;min-height:40px;white-space:nowrap;font-weight:750;font-size:13px}
 .sync-state{color:var(--muted);font-size:11px;line-height:1.25;margin-top:3px}
 @media(max-width:380px){.heading h1{font-size:1.25rem}.heading .date-today{font-size:11px}.header-actions{gap:5px}.header-actions .icon-button{width:35px;height:38px}.header-actions .primary{padding:0 8px;min-height:40px;font-size:14px}.toolbox-link{padding:0 6px;min-height:38px}}
+/* Keep the list dense without reducing the editor's touch targets. */
+header.top{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 7px calc(12px + env(safe-area-inset-left));gap:6px}
+.heading h1{font-size:19px;line-height:1.2}
+.header-meta{display:flex;align-items:center;flex-wrap:wrap;gap:1px 5px;margin-top:2px}
+.heading .date-today,.sync-state{font-size:11px;line-height:1.4;margin:0}
+.sync-state{overflow-wrap:anywhere}
+.header-actions{gap:5px}
+.header-actions .icon-button{width:36px;height:38px;border-radius:8px;box-shadow:none}
+.header-actions .primary{min-height:38px;padding:0 10px;border-radius:8px;font-size:14px;white-space:nowrap}
+.toolbox-link{min-height:38px}
+.summary,.filters,.list{padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right))}
+.summary{gap:6px;padding-bottom:7px}
+.stat{min-height:39px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;padding:5px 8px;border-radius:8px;box-shadow:none}
+.stat-label{font-size:12px;line-height:1.25;white-space:nowrap}
+.stat strong{font-size:20px;line-height:1.1}
+.filters{grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);align-items:stretch;gap:6px;padding-bottom:5px}
+.tabs{min-width:0;gap:2px;padding:3px;border-radius:8px}
+.tab{min-width:0;min-height:34px;padding:3px 4px;border-radius:6px;font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.search{min-width:0;min-height:39px;gap:5px;padding:0 7px;border-radius:8px;box-shadow:none}
+.search svg{width:16px;height:16px}
+.search input{padding:6px 0}
+.search-clear{padding:2px}
+.filter-note{grid-column:1/-1;font-size:12px;line-height:1.3}
+.filter-note button{min-height:30px}
+.list{padding-top:1px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.group-heading{margin:9px 1px 4px;font-size:12px;line-height:1.4}
+.record{border-radius:8px;border-left-width:3px;padding:8px 10px;margin-bottom:6px;gap:5px;box-shadow:none}
+.record-head{gap:5px;align-items:center}
+.name{font-size:16px;line-height:1.25;margin:0 0 2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.when{font-size:13px;line-height:1.3;gap:3px}
+.record-actions{flex:none;display:flex;align-items:center;gap:3px}
+.due-tag{font-size:12px;line-height:1.25;padding:4px 6px;align-self:center;border-radius:5px}
+.record-edit{width:40px;min-height:40px;display:grid;place-items:center;padding:0;color:var(--accent);border-radius:6px}
+.record-edit svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.record-edit:active{background:var(--accent-soft)}
+.record-details{gap:4px;line-height:1.3}
+.deposit,.task-tag{font-size:12px;padding:3px 6px;border-radius:5px}
+.pending-label{font-size:12px}
+.record-note{color:var(--muted);font-size:13px;line-height:1.35;margin:0;overflow-wrap:anywhere;white-space:pre-wrap;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+@media(max-width:380px){
+  .header-actions .primary{padding:0 7px}
+  .stat{padding-inline:6px;gap:3px}
+  .stat strong{font-size:18px}
+  .stat-label{font-size:11px}
+  .tab{font-size:12px;padding-inline:2px}
+  .record{padding-inline:8px}
+}
+@media(min-width:600px){
+  .stat{min-height:43px;padding-inline:12px}
+  .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .record{padding:9px 12px}
+}
 </style>
 </head>
 <body>
 <div class="app">
-<header class="top"><div class="heading"><h1>會員追蹤</h1><div class="date-today" id="todayLabel"></div><div id="syncStatus" class="sync-state" role="status">讀取共用資料中…</div></div><div class="header-actions"><a class="toolbox-link" href="/">工具箱</a><button class="icon-button" type="button" id="dataButton" aria-label="資料與安裝設定"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><button class="primary" id="addButton" type="button" disabled><span class="plus" aria-hidden="true">＋</span>新增</button></div></header>
+<header class="top"><div class="heading"><h1>會員追蹤</h1><div class="header-meta"><div class="date-today" id="todayLabel"></div><div id="syncStatus" class="sync-state" role="status">讀取共用資料中…</div></div></div><div class="header-actions"><a class="toolbox-link" href="/">工具箱</a><button class="icon-button" type="button" id="dataButton" aria-label="資料與安裝設定"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button><button class="primary" id="addButton" type="button" disabled><span class="plus" aria-hidden="true">＋</span>新增</button></div></header>
 <main>
 <div class="summary" aria-label="聯絡日期篩選">
 <button class="stat overdue" data-period="overdue" type="button"><span class="stat-label">逾期</span><strong id="overdueCount">0</strong></button>
@@ -57,7 +109,7 @@ main{min-height:0;flex:1;display:flex;flex-direction:column;overflow:hidden}
 <div class="filters">
 <div class="tabs" role="tablist" aria-label="追蹤狀態"><button class="tab active" id="activeTab" type="button" role="tab" aria-selected="true">追蹤中 <span id="activeCount">0</span></button><button class="tab" id="completedTab" type="button" role="tab" aria-selected="false">已完成 <span id="completedCount">0</span></button></div>
 <div class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="searchInput" type="search" placeholder="搜尋會員姓名" autocomplete="off" aria-label="搜尋會員姓名"><button class="search-clear" id="clearSearch" type="button" aria-label="清除搜尋" hidden>×</button></div>
-<div class="filter-note"><span id="listLabel">依聯絡日期排序</span><button id="resetPeriod" type="button" hidden>顯示全部</button></div>
+<div class="filter-note" id="filterNote" hidden><span id="listLabel">依聯絡日期排序</span><button id="resetPeriod" type="button" hidden>顯示全部</button></div>
 </div>
 <div class="scrollable" id="listScroll"><div class="list" id="recordList"></div></div>
 </main>
@@ -164,15 +216,22 @@ async function saveRecords(next){
 function formatDate(date){const [y,m,d]=date.split('-').map(Number),day=new Date(y,m-1,d).getDay();return y+'/'+pad(m)+'/'+pad(d)+'（'+'日一二三四五六'[day]+'）';}
 function dueLabel(r,now){if(r.completed)return'已完成';const n=dayDiff(r.date,now);if(n<0)return'逾期 '+Math.abs(n)+' 天';if(n===0)return periodOf(r,now)==='overdue'?'今天・已逾時':'今天';if(n===1)return'明天';return n+' 天後';}
 function make(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function renderCard(r,now){const g=r.completed?'completed':periodOf(r,now),card=make('article','record '+g),head=make('div','record-head'),main=make('div','record-main');main.append(make('h3','name',r.names.join('、')),make('div','when',formatDate(r.date)+(r.time?'　'+r.time:'')));head.append(main,make('span','due-tag '+g,dueLabel(r,now)));card.append(head);
+function renderCard(r,now){
+ const g=r.completed?'completed':periodOf(r,now),card=make('article','record '+g),head=make('div','record-head'),main=make('div','record-main');
+ const name=make('h3','name',r.names.join('、'));name.title=name.textContent;
+ main.append(name,make('div','when',formatDate(r.date)+(r.time?'　'+r.time:'')));
+ const actions=make('div','record-actions'),edit=make('button','record-edit');
+ edit.type='button';edit.title='編輯';edit.setAttribute('aria-label','編輯 '+r.names.join('、'));edit.disabled=!canWrite();
+ edit.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>';
+ edit.addEventListener('click',()=>openEditor(r.id));actions.append(make('span','due-tag '+g,dueLabel(r,now)),edit);head.append(main,actions);card.append(head);
  const details=make('div','record-details');details.append(make('span','deposit'+(r.deposit?' yes':''),r.deposit?'已留訂金':'未留訂金'));details.append(make('span','pending-label','待確認：'));const custom=(r.customTasks||[]).filter(t=>t.pending);if(r.pending.length||custom.length){for(const t of r.pending)details.append(make('span','task-tag',TASKS[t]));for(const t of custom)details.append(make('span','task-tag custom',t.text));}else details.append(make('span','task-tag none','無待確認事項'));card.append(details);
- if(r.notes){const note=make('div','setting-copy',r.notes);note.style.margin='0';note.style.overflowWrap='anywhere';note.style.whiteSpace='pre-wrap';card.append(note);}
- const footer=make('div','record-footer'),edit=make('button','text-button','編輯');edit.type='button';edit.disabled=!canWrite();edit.addEventListener('click',()=>openEditor(r.id));footer.append(edit);card.append(footer);return card;
+ if(r.notes){const note=make('p','record-note',r.notes);note.title=r.notes;card.append(note);}
+ return card;
 }
 function render(){syncControls();const now=new Date(),today=localDate(now);$('todayLabel').textContent=formatDate(today);const active=records.filter(r=>!r.completed),complete=records.filter(r=>r.completed);$('activeCount').textContent=active.length;$('completedCount').textContent=complete.length;for(const p of ['overdue','today','upcoming']){$(p+'Count').textContent=active.filter(r=>periodOf(r,now)===p).length;}
  $('activeTab').classList.toggle('active',view==='active');$('completedTab').classList.toggle('active',view==='completed');$('activeTab').setAttribute('aria-selected',String(view==='active'));$('completedTab').setAttribute('aria-selected',String(view==='completed'));
  document.querySelectorAll('.stat').forEach(b=>{b.classList.toggle('selected',view==='active'&&filterPeriod===b.dataset.period);b.setAttribute('aria-pressed',String(view==='active'&&filterPeriod===b.dataset.period));});
- const query=$('searchInput').value.trim().toLocaleLowerCase();$('clearSearch').hidden=!query;$('resetPeriod').hidden=!filterPeriod;
+ const query=$('searchInput').value.trim().toLocaleLowerCase();$('clearSearch').hidden=!query;$('resetPeriod').hidden=!filterPeriod;$('filterNote').hidden=!query&&!filterPeriod;
  let list=(view==='active'?active:complete).filter(r=>(!query||r.names.some(n=>n.toLocaleLowerCase().includes(query)))&&(view==='completed'||!filterPeriod||periodOf(r,now)===filterPeriod)).sort(compareRecords);
  const periodNames={overdue:'逾期未聯絡',today:'今天需聯絡',upcoming:'未來需聯絡',completed:'已完成追蹤'};$('listLabel').textContent=filterPeriod?periodNames[filterPeriod]+' · '+list.length+' 筆':(view==='completed'?'已完成 · '+list.length+' 筆':'依聯絡日期排序 · '+list.length+' 筆');
  const root=$('recordList');root.replaceChildren();if(!list.length&&!loaded){root.append(make('div','empty',reading?'讀取共用資料中…':'無法讀取共用資料，請重新同步。'));return;}if(!list.length){const empty=make('div','empty'),icon=make('div','empty-icon');icon.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M8 10h8M8 14h8M8 18h4"/></svg>';empty.append(icon,make('h2','',query?'沒有符合的會員':view==='completed'?'目前沒有已完成紀錄':filterPeriod?'這個區間沒有追蹤事項':'尚未新增會員追蹤'),make('p','',query?'試試其他姓名。':view==='active'&&!filterPeriod?'新增會員與下次聯絡日期，開始追蹤。':'清單會依紀錄狀態自動更新。'));if(!query&&view==='active'&&!filterPeriod){const add=make('button','primary','＋ 新增追蹤');add.type='button';add.disabled=!canWrite();add.addEventListener('click',()=>openEditor());empty.append(add);}root.append(empty);return;}
