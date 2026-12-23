@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { issueSession } from "../server/toolbox-auth.mjs";
 import { handleMemberTracking } from "../server/member-tracking.mjs";
-import { normalizeRecords,mergeBackup,localDate,periodOf } from "../apps/member-tracking/model.mjs";
+import { normalizeRecords,mergeBackup,localDate,periodOf,setTaskPending } from "../apps/member-tracking/model.mjs";
 
 const example = {
   id:"record-a",names:["Test Member"],date:"2026-12-22",time:"10:30",deposit:false,
@@ -67,9 +67,27 @@ test("compact cards keep edit and full notes available without a separate footer
   const html=readFileSync(new URL("../apps/member-tracking/index.html",import.meta.url),"utf8");
   const card=html.slice(html.indexOf("function renderCard("),html.indexOf("function render(){"));
   assert.doesNotMatch(card,/record-footer/);
-  assert.match(card,/record-actions/);
+  assert.match(html,/\.record-head\{display:grid;grid-template-columns:[^}]+grid-template-rows:auto auto/);
+  assert.match(card,/head\.append\(name,make\('span','due-tag '\+g,dueLabel\(r,now\)\),when,edit\)/);
   assert.match(card,/edit\.addEventListener\('click',\(\)=>openEditor\(r\.id\)\)/);
   assert.match(card,/make\('p','record-note',r\.notes\)/);
   assert.match(html,/\$\('notes'\)\.value=r\?r\.notes:''/);
   assert.match(html,/\$\('filterNote'\)\.hidden=!query&&!filterPeriod/);
+});
+
+test("quick confirmation toggles preserve other tasks, payment state and record completion",()=>{
+  const now=new Date("2026-12-22T02:00:00.000Z");
+  const checked=setTaskPending(example,"standard","deposit",false,now);
+  assert.deepEqual(checked,{...example,pending:["contract"],updatedAt:now.toISOString()});
+  assert.equal(checked.deposit,false);
+  assert.deepEqual(setTaskPending(checked,"standard","deposit",true,now).pending,["contract","deposit"]);
+  const custom=setTaskPending(checked,"custom","Test task",false,now);
+  assert.deepEqual(custom.customTasks,[{text:"Test task",pending:false}]);
+  assert.deepEqual(custom.pending,checked.pending);
+  assert.equal(setTaskPending(custom,"custom","Test task",true,now).customTasks[0].pending,true);
+  const completed={...example,completed:true};
+  assert.equal(setTaskPending(completed,"standard","contract",false,now).completed,true);
+  assert.throws(()=>setTaskPending({...example,deposit:true},"standard","deposit",true,now));
+  assert.throws(()=>setTaskPending(example,"custom","missing",false,now));
+  assert.deepEqual(example.pending,["deposit","contract"]);
 });
