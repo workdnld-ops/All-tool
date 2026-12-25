@@ -454,6 +454,29 @@
       overflow-wrap: anywhere;
     }
 
+    .member-section {
+      display: grid;
+      gap: 8px;
+      border-top: 1px solid var(--line);
+      padding-top: 8px;
+    }
+
+    .member-section-head,
+    .member-card-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .member-state {
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 750;
+    }
+
+    .member-card .card-notes { white-space: pre-wrap; }
+
     .modal {
       position: fixed;
       inset: 0;
@@ -641,7 +664,7 @@
       <div>
         <div class="title-line">
           <h1>待辦事項</h1>
-          <span class="version">v7.19.1</span>
+          <span class="version">v7.20.0</span>
           <span class="status" id="status">讀取待辦卡片中...</span>
         </div>
       </div>
@@ -652,21 +675,29 @@
 
     <section class="panel">
       <div class="tab-strip" id="box-tabs" aria-label="卡箱分頁"></div>
-      <div class="month-bar">
+      <div class="month-bar view" id="month-bar">
         <button class="icon-button" id="older-month" type="button" aria-label="較早月份">‹</button>
         <h2 class="month-title" id="month-title"></h2>
         <button class="icon-button" id="newer-month" type="button" aria-label="較晚月份">›</button>
       </div>
-      <button class="button primary" id="new-card" type="button">新增卡片任務</button>
+      <button class="button primary view" id="new-card" type="button">新增卡片任務</button>
     </section>
 
     <section class="panel board" aria-label="卡匣區">
-      <div class="tab-grid tab-strip" role="tablist" aria-label="卡匣分頁">
+      <div class="tab-grid tab-strip view" id="card-tabs" role="tablist" aria-label="卡匣分頁">
         <button class="tab-button active" id="open-tab" type="button" data-tab="open">待辦任務</button>
         <button class="tab-button" id="done-tab" type="button" data-tab="done">已完成</button>
       </div>
       <div class="card-list view" id="open-list"></div>
       <div class="card-list view" id="done-list" hidden></div>
+      <section class="member-section view" id="member-section" aria-labelledby="member-title" hidden>
+        <div class="member-section-head">
+          <h2 id="member-title">會員追蹤</h2>
+          <a class="button" href="../member-tracking/">開啟會員追蹤</a>
+        </div>
+        <div id="member-status" class="status" role="status"></div>
+        <div class="card-list" id="member-list"></div>
+      </section>
     </section>
   </main>
 
@@ -749,7 +780,8 @@
   </section>
 
   <script type="module">
-    import { autoTextarea } from '../../assets/auto-textarea.mjs';
+    import { autoTextarea } from "../../assets/auto-textarea.mjs";
+    import { TASKS, compareRecords, normalizeRecords, periodOf } from "../member-tracking/model.mjs?v=4";
     import {
       DEFAULT_BOX,
       DEFAULT_RECURRENCE,
@@ -767,6 +799,8 @@
     } from "./todo-data.js?v=7.17.0";
 
     const TAIPEI_TZ = "Asia/Taipei";
+    const MEMBER_BOX_NAME = "庶務資訊";
+    const MEMBER_BOX_ID = "member-tracking-view";
     const CARD_CACHE_KEY = "todoBoardCachedCards";
     const BOX_CACHE_KEY = "todoBoardCachedBoxes";
     const ACTIVE_BOX_STORAGE_KEY = "todoBoardActiveBox";
@@ -778,6 +812,9 @@
     const boxTabs = document.getElementById("box-tabs");
     const openList = document.getElementById("open-list");
     const doneList = document.getElementById("done-list");
+    const memberSection = document.getElementById("member-section");
+    const memberStatus = document.getElementById("member-status");
+    const memberList = document.getElementById("member-list");
     const modal = document.getElementById("modal");
     const form = document.getElementById("card-form");
     const modalTitle = document.getElementById("modal-title");
@@ -814,6 +851,7 @@
       kind: "",
       pointerId: null,
     };
+    const memberTracking = { records: null, reading: false, failed: false };
 
 
     function setStatus(message, isError = false) {
@@ -889,8 +927,13 @@
       return "";
     }
 
+    function memberTrackingBoxId() {
+      return state.boxes.find((box) => box.name?.trim() === MEMBER_BOX_NAME)?.id || MEMBER_BOX_ID;
+    }
+
     function activeBoxId() {
       if (state.boxes.some((box) => box.id === state.activeBoxId)) return state.activeBoxId;
+      if (state.activeBoxId === MEMBER_BOX_ID) return memberTrackingBoxId();
       return state.boxes[0]?.id || DEFAULT_BOX.id;
     }
 
@@ -1026,6 +1069,9 @@
             <button class="drag-handle box-drag" type="button" data-drag-box-id="${escapeHtml(box.id)}" aria-label="拖移 ${escapeHtml(box.name)}">☰</button>
           </span>
         `),
+        ...(memberTrackingBoxId() === MEMBER_BOX_ID ? [`
+          <button class="box-tab ${selected === MEMBER_BOX_ID ? "active" : ""}" type="button" data-box-id="${MEMBER_BOX_ID}">${MEMBER_BOX_NAME}</button>
+        `] : []),
         '<button class="box-tab" id="new-box" type="button" aria-label="新增卡箱">＋</button>',
       ].join("");
     }
@@ -1119,6 +1165,61 @@
       `;
     }
 
+    function renderMemberRecord(record, now) {
+      const period = record.completed ? "completed" : periodOf(record, now);
+      const statusLabel = { completed: "已完成", overdue: "已逾期", today: "今天聯絡", upcoming: "待聯絡" }[period];
+      const dateClass = period === "today" || period === "overdue" ? period : "";
+      const pending = [...record.pending.map((key) => TASKS[key]), ...record.customTasks.filter((task) => task.pending).map((task) => task.text)];
+      const details = [
+        record.deposit === null ? "" : record.deposit ? "已留訂金" : "未留訂金",
+        pending.length ? `待確認：${pending.join("、")}` : "",
+      ].filter(Boolean);
+      return `
+        <article class="card member-card ${dateClass}">
+          <div class="member-card-head">
+            <div class="card-title">${escapeHtml(record.names.join("、"))}</div>
+            <span class="member-state">${statusLabel}</span>
+          </div>
+          <div class="card-meta">聯絡日期：${escapeHtml(record.date)}${record.time ? ` ${escapeHtml(record.time)}` : ""}</div>
+          ${details.length ? `<div class="card-meta">${escapeHtml(details.join(" · "))}</div>` : ""}
+          ${record.notes ? `<div class="card-notes">${escapeHtml(record.notes)}</div>` : ""}
+        </article>
+      `;
+    }
+
+    function renderMemberTracking() {
+      memberSection.hidden = activeBoxId() !== memberTrackingBoxId();
+      if (memberSection.hidden) {
+        memberList.replaceChildren();
+        return;
+      }
+      const records = memberTracking.records;
+      memberStatus.textContent = memberTracking.failed
+        ? records ? "無法更新，顯示上次讀取的會員紀錄。" : "無法讀取會員紀錄。"
+        : records ? `${records.length} 筆 · 唯讀` : "讀取會員紀錄中…";
+      const now = new Date();
+      memberList.innerHTML = records?.map((record) => renderMemberRecord(record, now)).join("")
+        || (records ? '<div class="empty">目前沒有會員追蹤紀錄。</div>' : "");
+    }
+
+    async function refreshMemberTracking() {
+      if (activeBoxId() !== memberTrackingBoxId() || document.hidden || memberTracking.reading) return;
+      memberTracking.reading = true;
+      try {
+        const response = await fetch("/api/member-tracking", {
+          cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(12000),
+        });
+        if (!response.ok) throw new Error("Member tracking unavailable");
+        memberTracking.records = normalizeRecords((await response.json()).records).sort(compareRecords);
+        memberTracking.failed = false;
+      } catch {
+        memberTracking.failed = true;
+      } finally {
+        memberTracking.reading = false;
+        renderMemberTracking();
+      }
+    }
+
     function render() {
       renderBoxes();
       const date = new Date(`${state.activeMonth}-01T00:00:00`);
@@ -1133,6 +1234,11 @@
       openList.innerHTML = open.map(renderCard).join("") || '<div class="empty">這個月還沒有待辦卡片。</div>';
       doneList.innerHTML = done.map(renderCard).join("") || '<div class="empty">完成後會收在這裡。</div>';
       renderTabs(open.length, done.length);
+      const memberOnly = activeBoxId() === MEMBER_BOX_ID;
+      for (const id of ["month-bar", "new-card", "card-tabs"]) document.getElementById(id).hidden = memberOnly;
+      if (memberOnly) openList.hidden = doneList.hidden = true;
+      renderMemberTracking();
+      if (!memberTracking.records && !memberTracking.failed) refreshMemberTracking();
       focusTargetCard();
       updateBadge();
     }
@@ -1352,6 +1458,7 @@
       state.activeBoxId = boxButton.dataset.boxId;
       localStorage.setItem(ACTIVE_BOX_STORAGE_KEY, state.activeBoxId);
       render();
+      refreshMemberTracking();
     });
     document.querySelectorAll("[data-tab]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -1469,6 +1576,11 @@
       },
       () => undefined,
     );
+
+    window.addEventListener("pageshow", refreshMemberTracking);
+    window.addEventListener("focus", refreshMemberTracking);
+    document.addEventListener("visibilitychange", refreshMemberTracking);
+    window.setInterval(refreshMemberTracking, 120000);
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

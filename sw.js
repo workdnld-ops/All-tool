@@ -1,4 +1,4 @@
-const CACHE_NAME = "ops-toolbox-v23";
+const CACHE_NAME = "ops-toolbox-v24";
 const APP_SHELL = [
   "./manifest.json",
   "./assets/toolbox-icon.svg"
@@ -59,6 +59,7 @@ self.addEventListener("fetch", (event) => {
   if (requestUrl.pathname.startsWith("/apps/snack-ledger/")) return;
   if (requestUrl.pathname.startsWith("/apps/staff-parking/")) return;
   if (requestUrl.pathname.startsWith("/apps/member-tracking/")) return;
+  if (requestUrl.pathname === "/api/member-tracking") return;
 
   if (requestUrl.pathname.startsWith("/apps/drink-calculator/")) {
     return;
