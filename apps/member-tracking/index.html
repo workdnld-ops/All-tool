@@ -94,6 +94,11 @@ header.top{padding:calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-are
   .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .record{padding:9px 12px}
 }
+/* In standalone mode the keyboard can pan the visible area as well as shrink it. */
+#editOverlay.notes-editing{position:fixed;inset:var(--editor-top,0px) 0 auto;height:var(--app-height)}
+#editOverlay.notes-editing .sheet-body{scroll-padding-block:12px}
+#editOverlay.compact-editor .sheet{max-height:100%;overflow-y:auto;touch-action:pan-y}
+#editOverlay.compact-editor .sheet-body{flex:none;overflow:visible}
 </style>
 </head>
 <body>
@@ -280,7 +285,60 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('editOverlay'
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;$('installButton').hidden=false;});$('installButton').addEventListener('click',async()=>{if(!installPrompt)return;await installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;$('installButton').hidden=true;});if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)$('installHint').textContent='目前已在獨立 App 模式。';
 const editable=e=>e instanceof Element&&!!e.closest('input:not([type=checkbox]),textarea,[contenteditable=true]');const suppress=e=>{if(e.cancelable)e.preventDefault();};
 document.addEventListener('contextmenu',e=>{if(!editable(e.target))suppress(e);});document.addEventListener('selectstart',e=>{if(!editable(e.target))suppress(e);});document.addEventListener('dragstart',suppress);document.addEventListener('dblclick',e=>{if(!editable(e.target))suppress(e);});for(const type of ['gesturestart','gesturechange','gestureend'])document.addEventListener(type,suppress,{passive:false});document.addEventListener('touchstart',e=>{if(e.touches.length>1)suppress(e);},{passive:false});document.addEventListener('touchmove',e=>{if(e.touches.length>1||(!editable(e.target)&&!e.target?.closest?.('.scrollable,.sheet-body')))suppress(e);},{passive:false});document.addEventListener('wheel',e=>{if(e.ctrlKey||(!editable(e.target)&&!e.target?.closest?.('.scrollable,.sheet-body')))suppress(e);},{passive:false});
-function syncViewport(){const h=window.visualViewport?.height||window.innerHeight;document.documentElement.style.setProperty('--app-height',Math.round(h)+'px');}window.visualViewport?.addEventListener('resize',syncViewport);window.addEventListener('resize',syncViewport);syncViewport();
+function syncViewport(){
+  const h=window.visualViewport?.height||window.innerHeight;
+  document.documentElement.style.setProperty('--app-height',Math.round(h)+'px');
+}
+window.visualViewport?.addEventListener('resize',syncViewport);
+window.addEventListener('resize',syncViewport);
+syncViewport();
+if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone){
+  const notes=$('notes'),overlay=$('editOverlay'),form=$('recordForm');
+  let revealTimer, revealUntil=0;
+  function cancelReveal(){
+    clearTimeout(revealTimer);
+    revealUntil=0;
+  }
+  function revealNotes(){
+    if(document.activeElement!==notes||overlay.hidden)return;
+    const area=overlay.classList.contains('compact-editor')?form.parentElement:form;
+    const bounds=area.getBoundingClientRect(),field=notes.getBoundingClientRect();
+    const top=bounds.top+12,bottom=bounds.bottom-12;
+    if(field.top<top||field.height>bottom-top)area.scrollTop+=field.top-top;
+    else if(field.bottom>bottom)area.scrollTop+=field.bottom-bottom;
+  }
+  function positionEditor(){
+    const viewport=window.visualViewport;
+    if(document.activeElement!==notes)return;
+    overlay.classList.toggle('compact-editor',(viewport?.height||window.innerHeight)<330);
+    overlay.style.setProperty('--editor-top',(viewport?.offsetTop||0)+'px');
+    if(Date.now()<revealUntil){
+      clearTimeout(revealTimer);
+      revealTimer=setTimeout(revealNotes,120);
+    }
+  }
+  notes.addEventListener('focus',()=>{
+    overlay.classList.add('notes-editing');
+    revealUntil=Date.now()+1000;
+    positionEditor();
+  });
+  notes.addEventListener('blur',()=>{
+    cancelReveal();
+    overlay.classList.remove('notes-editing','compact-editor');
+    overlay.style.removeProperty('--editor-top');
+  });
+  // Keep the keyboard from moving the action buttons between press and click.
+  overlay.addEventListener('mousedown',event=>{
+    if(document.activeElement===notes&&event.target.closest('.sheet-head button,.sheet-foot button')){
+      event.preventDefault();
+    }
+  });
+  overlay.addEventListener('touchmove',cancelReveal,{passive:true,capture:true});
+  overlay.addEventListener('wheel',cancelReveal,{passive:true,capture:true});
+  window.visualViewport?.addEventListener('resize',positionEditor);
+  window.visualViewport?.addEventListener('scroll',positionEditor);
+  window.addEventListener('resize',positionEditor);
+}
 render();refreshCloud();setInterval(render,60000);setInterval(refreshCloud,120000);window.addEventListener('focus',refreshCloud);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){render();refreshCloud();}});
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('../../sw.js',{updateViaCache:'none'}).catch(()=>{}));
 </script>
