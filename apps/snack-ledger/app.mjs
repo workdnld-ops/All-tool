@@ -1,5 +1,6 @@
-import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseNumberAvailability, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.8.0';
+import { STORES as stores, DEFAULT_RATIO, INVOICE_MARKS, ROSTER_GROUPS, checkMoney, checkRatio, countRoster, emptyState, fromRoster, normalizePayroll, payrollCopyText, purchaseAllowance, purchaseDetails, purchaseNumberAvailability, purchaseTitle, remainingPurchaseCounts, rosterCopyText, rosterTotal, roundBudgetDisplay, splitBudget, summarizePurchases, validDate, validMonth } from './model.mjs?v=1.9.0';
 import { connect } from './storage.mjs?v=1.8.0';
+import { payrollRepository } from './payroll.mjs?v=1.9.0';
 import { bindEntrySwipe } from './entry-swipe.mjs?v=1.7.0';
 import { protectPageGestures } from './touch-guard.mjs?v=1';
 // Standalone Lucide icon paths (ISC); no external assets or requests.
@@ -21,7 +22,8 @@ const taipeiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',dateSty
 let today=taipeiDate.format(new Date()), current=today.slice(0,7);
 const storeKeys=Object.keys(stores);
 const dialog=$('dialog'), form=$('form');
-const PAYROLL_KEY='snack-ledger:payroll';
+const payrollStore=payrollRepository();
+let payrollState=null, payrollRequest=null;
 const entrySwipe=bindEntrySwipe($('entries'));
 protectPageGestures(entrySwipe.reset);
 const pendingMarks=new Set();
@@ -71,8 +73,9 @@ function refreshDate(){
   render();
 }
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden)refreshDate();
+  if(!document.hidden){refreshDate();void refreshPayroll();}
 });
+window.addEventListener('pageshow',()=>{if(!document.hidden)void refreshPayroll();});
 setInterval(refreshDate,60000);
 function invoiceButtons(id){
   return Object.entries(INVOICE_MARKS).map(([mark,label])=>{
@@ -360,30 +363,36 @@ $('copy-snack-tax').onclick=()=>{
   if(state.snackTaxText?.trim())void copyText(state.snackTaxText,'零食統編');
   else if(ready)openSnackTaxSettings();
 };
-function readPayroll(){
-  try{
-    const data=JSON.parse(localStorage.getItem(PAYROLL_KEY));
-    return data&&payrollCopyText(data)?data:null;
-  }catch{return null;}
+function applyPayroll(next){
+  if(!payrollState||next.revision>=payrollState.revision)payrollState=next;
 }
-function openPayrollSettings(){
-  const payroll=readPayroll();
+function refreshPayroll(){
+  if(!payrollRequest){
+    payrollRequest=payrollStore.load(window).then(applyPayroll).then(()=>true,()=>false).finally(()=>{payrollRequest=null;});
+  }
+  return payrollRequest;
+}
+async function openPayrollSettings(){
+  if(!await refreshPayroll()){notice('無法同步薪轉帳號，請稍後再試。');return;}
+  const {payroll,revision}=payrollState;
   show('薪轉帳號',
     '<p class="helper">合庫銀行 006 · 新店分行 0084</p>'+
     '<label>帳號<input name="payrollAccount" inputmode="numeric" autocomplete="off" maxlength="30" value="'+html(payroll?.account??'')+'" required></label>'+
-    '<label>戶名<input name="payrollHolder" autocomplete="off" maxlength="60" value="'+html(payroll?.holder??'')+'" required></label>'+
-    '<p class="helper">僅儲存在這台裝置的瀏覽器。</p>',actions('儲存'),data=>{
-      const account=data.get('payrollAccount').trim(), holder=data.get('payrollHolder').trim();
-      if(!payrollCopyText({account,holder}))throw new Error('請填寫數字帳號與戶名。');
-      try{localStorage.setItem(PAYROLL_KEY,JSON.stringify({account,holder}));}
-      catch{throw new Error('此瀏覽器無法儲存薪轉資料，請檢查網站儲存設定。');}
+    '<label>戶名<input name="payrollHolder" autocomplete="off" maxlength="60" value="'+html(payroll?.holder??'')+'" required></label>',actions('儲存'),async data=>{
+      const value=normalizePayroll({account:data.get('payrollAccount'),holder:data.get('payrollHolder')});
+      if(!value)throw new Error('請填寫數字帳號與戶名。');
+      applyPayroll(await payrollStore.save(revision,value));
       finish('已儲存薪轉帳號');
     });
 }
 $('copy-payroll').onclick=()=>{
-  const payroll=readPayroll();
-  if(payroll)void copyText(payrollCopyText(payroll),'薪轉帳號');
-  else openPayrollSettings();
+  if(payrollState?.payroll)void copyText(payrollCopyText(payrollState.payroll),'薪轉帳號');
+  else if(payrollState)void openPayrollSettings();
+  else void refreshPayroll().then(ok=>{
+    if(!ok)notice('無法同步薪轉帳號，請稍後再試。');
+    else if(payrollState.payroll)notice('薪轉帳號已載入，請再點一次複製。');
+    else void openPayrollSettings();
+  });
 };
 $('settings').onclick=openSettings;
 function openSettings(){
@@ -461,6 +470,7 @@ async function openImport(){
     });
 }
 render();
+void refreshPayroll();
 try {
   repository=await connect();
   repository.start(next=>{state=next;loaded=true;render();},(enabled,label)=>{

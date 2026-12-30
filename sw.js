@@ -59,7 +59,7 @@ self.addEventListener("fetch", (event) => {
   if (requestUrl.pathname.startsWith("/apps/snack-ledger/")) return;
   if (requestUrl.pathname.startsWith("/apps/staff-parking/")) return;
   if (requestUrl.pathname.startsWith("/apps/member-tracking/")) return;
-  if (requestUrl.pathname === "/api/member-tracking") return;
+  if (["/api/member-tracking", "/api/snack-payroll"].includes(requestUrl.pathname)) return;
 
   if (requestUrl.pathname.startsWith("/apps/drink-calculator/")) {
     return;

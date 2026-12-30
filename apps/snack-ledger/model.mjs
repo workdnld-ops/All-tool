@@ -27,10 +27,15 @@ export function rosterCopyText(roster) {
   if (total===null) return '';
   return '總人數：'+total+'人\n正職：'+roster.fullTime+'人\n兼職：'+roster.partTime+'人';
 }
-export function payrollCopyText({account,holder}) {
-  if (typeof account!=='string' || !/^\d{1,30}$/.test(account) ||
-    typeof holder!=='string' || !holder.trim() || holder.length>60 || /[\r\n]/.test(holder)) return '';
-  return '1.合庫銀行\n2.006\n3.新店分行\n4.0084\n5.'+account+'\n6.'+holder.trim();
+export function normalizePayroll(value) {
+  const {account,holder}=value??{};
+  if (typeof account!=='string' || !/^\d{1,30}$/.test(account.trim()) ||
+    typeof holder!=='string' || !holder.trim() || holder.trim().length>60 || /[\u0000-\u001f\u007f]/.test(holder)) return null;
+  return {account:account.trim(),holder:holder.trim()};
+}
+export function payrollCopyText(value) {
+  const payroll=normalizePayroll(value);
+  return payroll ? '1.合庫銀行\n2.006\n3.新店分行\n4.0084\n5.'+payroll.account+'\n6.'+payroll.holder : '';
 }
 function validRoster(roster) {
   return object(roster) && Object.keys(roster).length>0 &&

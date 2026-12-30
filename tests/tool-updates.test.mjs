@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {analyze,parseDay,stockForecast,dayKey} from '../apps/credit-card-slip-stats/model.mjs';
 import {textareaHeight} from '../assets/auto-textarea.mjs';
-import {PALETTE,paletteInk,changePreferences,validatePreferences,readPreferences,orderedIds,firebasePreferences,PREFERENCES_PATH} from '../assets/toolbox-preferences.mjs';
+import {BOX_LIMIT,PALETTE,paletteInk,cachedPreferences,changePreferences,validatePreferences,readPreferences,orderedIds,toolboxPages,firebasePreferences,PREFERENCES_PATH} from '../assets/toolbox-preferences.mjs';
+import {readFileSync} from 'node:fs';
 import {createInitialState,applyCommand,selectTasks,backup,parseBackup} from '../apps/work-assignment/model.mjs';
 const memory=() => {const data=new Map();return {getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value)};};
 
@@ -99,6 +100,39 @@ test('toolbox migration, palette validation and independent order/color edits',(
   assert.throws(()=>validatePreferences({version:2}));
   assert.deepEqual(validatePreferences({version:1}),{version:1,order:[],colors:{}});
 });
+test('boxes retain custom order and place secondary and hidden tools without overflowing',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const ids=[...html.matchAll(/data-tool-id="([a-z-]+)"/g)].map(([,id])=>id);
+  const initial=validatePreferences({version:1,order:['todo-board','member-tracking'],colors:{'todo-board':'#FFF6E1'},hidden:['cash-change-planner']});
+  const pages=toolboxPages(ids,initial);
+  assert.deepEqual(pages[0].slice(0,2),initial.order);
+  assert.deepEqual(pages[1],['price-difference','celebration-calculator','cash-change-planner','leave-lottery']);
+  assert.equal(new Set(pages.flat()).size,ids.length);
+  let changed=changePreferences(initial,{type:'move',id:'cash-change-planner',box:0,ids});
+  assert.equal(toolboxPages(ids,changed)[0].at(-1),'cash-change-planner');
+  changed=changePreferences(changed,{type:'move',id:'price-difference',box:0,ids});
+  assert.equal(toolboxPages(ids,changed)[0].length,BOX_LIMIT);
+  assert.deepEqual(changed.colors,initial.colors);
+  assert.throws(()=>changePreferences(changed,{type:'move',id:'leave-lottery',box:0,ids}),/已滿/);
+  assert.throws(()=>validatePreferences({version:1,boxes:{'todo-board':2}}),/格式/);
+  const overflowing=Array.from({length:BOX_LIMIT*2},(_,index)=>'tool-'+index);
+  assert.deepEqual(toolboxPages(overflowing,initial).map(list=>list.length),[BOX_LIMIT,BOX_LIMIT]);
+});
+
+test('an unconfirmed empty legacy cache does not preempt the first cloud snapshot',async()=>{
+  const storage=memory(), defaults={version:1,order:[],colors:{}};
+  storage.setItem('opsToolboxPreferencesV1',JSON.stringify(defaults));
+  assert.equal(cachedPreferences(storage),null);
+  let publish;
+  const emissions=[], snapshot=value=>({exists:()=>true,val:()=>value});
+  const sdk={ref:(_,path)=>path,get:async()=>snapshot(defaults),onValue:(path,callback)=>{if(path===PREFERENCES_PATH)publish=callback;}};
+  await firebasePreferences(sdk,{},storage,value=>emissions.push(value),()=>{}).start();
+  assert.deepEqual(emissions,[]);
+  const cloud={version:1,order:['todo-board'],colors:{'todo-board':'#FFF6E1'},boxes:{'todo-board':1}};
+  publish(snapshot(cloud));
+  assert.deepEqual(emissions,[cloud]);
+  assert.deepEqual(cachedPreferences(storage),cloud);
+});
 test('toolbox two-device cloud sync keeps first migration and merges separate fields',async()=>{
   let cloud=null, connected=true;
   const watchers=[];
@@ -121,9 +155,11 @@ test('toolbox two-device cloud sync keeps first migration and merges separate fi
   await a.start();await b.start();
   assert.deepEqual(bData.order,['todo-board','drink-calculator']);
   await a.commit({type:'color',id:'todo-board',color:'#BFE7D5'});
+  await b.commit({type:'move',id:'todo-board',box:1,ids:['todo-board','drink-calculator']});
   await b.commit({type:'order',order:['drink-calculator','todo-board']});
   assert.deepEqual(aData,bData);
   assert.equal(aData.colors['todo-board'],'#E3F7EF');
+  assert.deepEqual(toolboxPages(['todo-board','drink-calculator'],aData),[['drink-calculator'],['todo-board']]);
   assert.deepEqual(readPreferences(aStore),bData);
   connected=false;for(const [path,fn]of watchers)if(path==='.info/connected')fn(snapshot(false));
   await assert.rejects(a.commit({type:'color',id:'todo-board',color:null}),/雲端/);

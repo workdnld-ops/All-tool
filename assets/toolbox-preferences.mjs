@@ -14,8 +14,10 @@ const LEGACY_COLORS = {
 const currentColor = color => LEGACY_COLORS[color] ?? color;
 export const paletteInk = color => PALETTE.find(([,hex]) => hex === currentColor(color))?.[2] ?? null;
 export const PREFERENCES_PATH = 'users/single-user/toolboxPreferences';
-const CACHE = 'opsToolboxPreferencesV1';
-const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,80}$/.test(id);
+export const BOX_LIMIT = 15;
+const SECONDARY = ['price-difference','leave-lottery','celebration-calculator'];
+const CACHE = 'opsToolboxPreferencesV2';
+const validId = id => typeof id === 'string' && /^[a-z0-9-]{1,80}$/.test(id) && !['constructor','prototype'].includes(id);
 export function validatePreferences(value) {
   if (!value || value.version !== 1) throw new Error('工具箱設定版本不相容');
   const order = value.order ?? [], colors = value.colors ?? {};
@@ -26,7 +28,10 @@ export function validatePreferences(value) {
     if (!validId(id) || !PALETTE.some(([,hex]) => hex === resolved)) throw new Error('縮圖色票格式錯誤');
     normalized[id] = resolved;
   }
-  return {version:1,order:[...order],colors:normalized};
+  const boxes = value.boxes ?? {}, hidden = value.hidden ?? [];
+  if (typeof boxes !== 'object' || Array.isArray(boxes) || Object.entries(boxes).some(([id,box])=>!validId(id)||![0,1].includes(box)) ||
+      !Array.isArray(hidden) || !hidden.every(validId) || new Set(hidden).size !== hidden.length) throw new Error('工具箱分組格式錯誤');
+  return {version:1,order:[...order],colors:normalized,...(Object.keys(boxes).length?{boxes:{...boxes}}:{}),...(hidden.length?{hidden:[...hidden]}:{})};
 }
 export function changePreferences(state, command) {
   const next=validatePreferences(state);
@@ -34,16 +39,48 @@ export function changePreferences(state, command) {
   else if (command.type === 'color' && validId(command.id)) {
     if (command.color === null) delete next.colors[command.id];
     else next.colors[command.id]=command.color;
+  } else if (command.type === 'move' && [0,1].includes(command.box)) {
+    const pages=toolboxPages(command.ids,next,command.hidden);
+    if (!pages.some(page=>page.includes(command.id))) throw new Error('找不到工具');
+    if (pages[command.box].includes(command.id)) return next;
+    if (pages[command.box].length>=BOX_LIMIT) throw new Error(`工具箱 ${command.box+1} 已滿（${BOX_LIMIT} 個）`);
+    // Keep the other tools in their current boxes, including any capacity overflow.
+    next.boxes={...next.boxes,...Object.fromEntries(pages.flatMap((page,box)=>page.map(id=>[id,box]))),[command.id]:command.box};
+    next.order=[...next.order.filter(id=>id!==command.id),...pages.flat().filter(id=>id!==command.id&&!next.order.includes(id)),command.id];
   } else throw new Error('未知的工具箱設定操作');
   return validatePreferences(next);
 }
 export function orderedIds(ids, saved) {
   return [...saved.filter(id => ids.includes(id)), ...ids.filter(id => !saved.includes(id))];
 }
-export function readPreferences(storage) {
+export function toolboxPages(ids, preferences, hidden = []) {
+  if (!Array.isArray(ids) || !ids.every(validId) || new Set(ids).size!==ids.length || ids.length>BOX_LIMIT*2) throw new Error('工具箱超出容量或工具清單無效');
+  const ordered=orderedIds(ids,preferences.order), secondary=new Set([...SECONDARY,...(preferences.hidden??[]),...hidden]);
+  const pages=[[],[]], overflow=[];
+  for (const id of ordered) {
+    const box=preferences.boxes?.[id] ?? Number(secondary.has(id));
+    (pages[box].length<BOX_LIMIT?pages[box]:overflow).push(id);
+  }
+  for (const id of overflow) pages[pages[0].length<BOX_LIMIT?0:1].push(id);
+  return pages;
+}
+function readCache(storage,key) {
   try {
-    const cached=storage.getItem(CACHE);
-    if (cached) return validatePreferences(JSON.parse(cached));
+    const cached=storage.getItem(key);
+    return cached ? validatePreferences(JSON.parse(cached)) : null;
+  } catch { return null; }
+}
+export function cachedPreferences(storage) {
+  const current=readCache(storage,CACHE);
+  if (current) return current;
+  const legacy=readCache(storage,'opsToolboxPreferencesV1');
+  // The old loader cached empty defaults before it had heard from Firebase.
+  return legacy && (legacy.order.length || Object.keys(legacy.colors).length || legacy.boxes || legacy.hidden) ? legacy : null;
+}
+export function readPreferences(storage) {
+  const cached=cachedPreferences(storage);
+  if (cached) return cached;
+  try {
     const order=JSON.parse(storage.getItem('opsToolboxToolOrder') || '[]');
     return validatePreferences({version:1,order,colors:{}});
   } catch { return {version:1,order:[],colors:{}}; }
@@ -57,11 +94,10 @@ export function firebasePreferences(sdk, db, storage, onData, onStatus) {
     try { storage.setItem(CACHE,JSON.stringify(data)); } catch { /* Cloud remains authoritative. */ }
     onData(data);
   };
-  const status = () => onStatus(ready && connected, connected && ready ? '排序與顏色已同步' : '雲端連線中，暫停編輯');
+  const status = () => onStatus(ready && connected, connected && ready ? '工具箱已同步' : '雲端連線中，暫停編輯');
   return {
     async start() {
       const initial=readPreferences(storage);
-      emit(initial);
       sdk.onValue(sdk.ref(db,'.info/connected'), snapshot => { connected=snapshot.val() === true; status(); });
       const snapshot=await sdk.get(root);
       if (!snapshot.exists()) {
@@ -76,8 +112,13 @@ export function firebasePreferences(sdk, db, storage, onData, onStatus) {
     },
     async commit(command) {
       if (!ready || !connected) throw new Error('尚未連上雲端，請稍後重試');
-      const result=await sdk.runTransaction(root, current => changePreferences(current,command), {applyLocally:false});
-      if (!result.committed) throw new Error('未儲存，請重試');
+      let rejection;
+      const result=await sdk.runTransaction(root, current => {
+        rejection=undefined;
+        try { return changePreferences(current,command); }
+        catch (error) { rejection=error; return undefined; }
+      }, {applyLocally:false});
+      if (!result.committed) throw rejection || new Error('未儲存，請重試');
       emit(result.snapshot.val());
     },
   };
@@ -85,15 +126,17 @@ export function firebasePreferences(sdk, db, storage, onData, onStatus) {
 
 export async function connectPreferences(onData,onStatus) {
   const storage=localStorage;
-  onData(readPreferences(storage));
+  const cached=cachedPreferences(storage);
+  if (cached) onData(cached);
   if (['localhost','127.0.0.1','[::1]'].includes(location.hostname)) {
+    if (!cached) onData(readPreferences(storage));
     onStatus(true,'本機預覽設定');
     return {async commit(command) {
       const data=changePreferences(readPreferences(storage),command);
       storage.setItem(CACHE,JSON.stringify(data)); onData(data);
     }};
   }
-  onStatus(false,'正在同步排序與顏色…');
+  onStatus(false,'正在同步工具箱…');
   const {initializeApp}=await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js');
   const sdk=await import('https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js');
   const app=initializeApp({
