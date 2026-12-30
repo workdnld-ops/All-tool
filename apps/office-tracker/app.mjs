@@ -1,4 +1,4 @@
-import { FIXED_COLUMNS, ROW_LIMIT, cellValue, columnSignature, emptyBoard, previewExcelPaste } from './model.mjs?v=2';
+import { FIXED_COLUMNS, ROW_LIMIT, cellValue, columnSignature, emptyBoard, previewExcelPaste } from './model.mjs?v=3';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), form=$('form'), grid=$('rows');
@@ -181,7 +181,7 @@ function pasteExcel(){
   const columns=board.columns, expected=columnSignature(columns);
   const source=element('textarea');source.name='excel';source.rows=5;source.placeholder='在這裡貼上 Excel 資料';
   const content=element('div');content.className='paste-form';
-  const note=element('p','可貼一欄事項或多欄資料。第一列有欄名時按名稱對應；沒有欄名時按表格順序對應。');note.className='sync';
+  const note=element('p','可直接貼上「學生名稱、負責人」兩欄。學生名稱會存入處理事項，負責人以預覽中的名單名稱為準。');note.className='sync';
   const feedback=element('p');feedback.className='paste-feedback';feedback.setAttribute('role','status');
   const preview=element('div');preview.className='paste-preview';preview.hidden=true;
   const submit=submitButton('匯入');submit.disabled=true;
@@ -196,10 +196,11 @@ function pasteExcel(){
     preview.replaceChildren();preview.hidden=true;submit.disabled=true;feedback.textContent='';feedback.classList.remove('error');
     if(!source.value.trim())return;
     try{
-      const {rows,mapping}=validate(source.value);
+      const {rows,mapping,labels}=validate(source.value);
       const table=element('table'),head=table.createTHead().insertRow(),body=table.createTBody();
-      for(const id of mapping){const cell=element('th',columns.find(col=>col.id===id).name);cell.scope='col';head.append(cell);}
-      for(const values of rows.slice(0,5)){
+      for(const label of labels){const cell=element('th',label);cell.scope='col';head.append(cell);}
+      const visible=rows.slice(0,20);
+      for(const values of visible){
         const row=body.insertRow();
         for(const id of mapping){
           const value=id==='status'?(values.status==='done'?'已完成':'待處理')
@@ -208,7 +209,7 @@ function pasteExcel(){
         }
       }
       preview.append(table);preview.hidden=false;
-      feedback.textContent=rows.length>5?`共 ${rows.length} 筆，預覽前 5 筆`:`共 ${rows.length} 筆`;
+      feedback.textContent=rows.length>visible.length?`共 ${rows.length} 筆，預覽前 ${visible.length} 筆`:`共 ${rows.length} 筆`;
       submit.textContent=`匯入 ${rows.length} 筆`;submit.disabled=false;
     }catch(error){feedback.textContent=error.message;feedback.classList.add('error');}
   }

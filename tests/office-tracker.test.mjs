@@ -38,6 +38,27 @@ test('Excel paste supports column headers, quotes, multiline notes, and one-colu
   assert.throws(()=>previewExcelPaste('處理事項\n"未閉合',columns,roster),/引號/);
 });
 
+test('the student and full-name owner format works as Excel TSV or a Markdown table',()=>{
+  const work=[['Luke   Chen','Luke'],['Oscar   Yeh','Oscar'],['Brian   Huang','Brian'],['A-Lin Lin','A-Lin'],['Andrew Wang','Andrew'],['Otton Zheng','Otton'],['Jazzy Lin','Jazzy'],['CL Kang','阿康'],['CL Kang','阿康'],['Brian Huang','Brian']];
+  const roster=[...new Set(work.map(([,name])=>name))].map((name,i)=>({id:'test-'+i,name}));
+  const rows=work.map(([name],i)=>[`學生 ${i+1}${i===5?'\u00a0':''}`,name]);
+  const tsv=[['學生名稱','負責人'],...rows].map(cells=>cells.join('\t')).join('\r\n');
+  const markdown=[['學生名稱','負責人'],[':---','---:'],...rows].map(cells=>'| '+cells.join(' | ')+' |').join('\n');
+  const columns=emptyBoard().columns.reverse();
+  for(const source of [tsv,markdown]){
+    const paste=previewExcelPaste(source,columns,roster);
+    assert.deepEqual(paste.labels,['學生名稱','負責人']);
+    assert.deepEqual(paste.mapping,['title','assignee']);
+    assert.deepEqual(paste.rows.map(row=>row.title),work.map((_,i)=>'學生 '+(i+1)));
+    assert.deepEqual(paste.rows.map(row=>roster.find(person=>person.id===row.assignee).name),work.map(([,name])=>name));
+    assert.ok(paste.rows.every(row=>row.status==='pending'&&!Object.hasOwn(row,'notes')));
+  }
+  const exact=previewExcelPaste(tsv,columns,[...roster,{id:'exact-cl',name:'CL Kang'}]);
+  assert.equal(exact.rows[7].assignee,'exact-cl');
+  assert.throws(()=>previewExcelPaste(tsv,columns,[...roster,{id:'also-luke',name:'Luke'}]),/第 2 列.*多個符合/);
+  assert.throws(()=>previewExcelPaste(tsv,columns,roster.filter(person=>person.name!=='阿康')),/第 9 列.*找不到負責人/);
+});
+
 async function fixture(t) {
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   const env={TOOLBOX_PASSWORD:'test password',TOOLBOX_SESSION_SECRET:'secret only used in office tracker test',MEMBER_TRACKING_DB:{prepare(sql){

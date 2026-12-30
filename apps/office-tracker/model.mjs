@@ -28,9 +28,20 @@ export function cellValue(row,column) {
 
 export const columnSignature = columns => JSON.stringify(columns.map(({id,name})=>[id,name]));
 
+function readMarkdownRows(input) {
+  const lines=input.split('\n').map((text,index)=>({text:text.trim(),line:index+1})).filter(({text})=>text);
+  if(!lines[0]?.text.includes('|') || !lines[1]?.text.includes('|'))return null;
+  const cells=text=>text.replace(/^\||(?<!\\)\|$/g,'').split(/(?<!\\)\|/).map(cell=>cell.replace(/\\\|/g,'|').trim());
+  const head=cells(lines[0].text), divider=cells(lines[1].text);
+  if(head.length<2||divider.length!==head.length||!divider.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+  return [lines[0],...lines.slice(2)].map(({text,line})=>({cells:cells(text),line}));
+}
+
 function readExcelRows(source) {
   if (typeof source!=='string' || source.length>PASTE_LIMIT) throw new Error('貼上內容過長，請分批貼上');
   const input=source.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const markdown=readMarkdownRows(input);
+  if(markdown)return markdown;
   const rows=[];
   let row=[],value='',quoted=false,closed=false;
   function field(){row.push(value);value='';closed=false;}
@@ -51,14 +62,41 @@ function readExcelRows(source) {
   return rows.map((cells,index)=>({cells,line:index+1})).filter(({cells})=>cells.some(cell=>cell.trim()));
 }
 
+const normalizedText=value=>value.normalize('NFKC').trim().toLocaleLowerCase('zh-TW');
+const normalizedName=value=>normalizedText(value).replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s*-\s*/g,'-').replace(/\s+/g,' ');
+const shortName=value=>value.replaceAll('-','');
+const staffAliases=new Map([['baishu','百數'],['baishu wu','百數'],['kang','阿康'],['cl kang','阿康'],['xiaoq','小q']]);
+
+function matchAssignee(value,roster) {
+  const key=normalizedName(value);
+  if(key==='未分配')return '';
+  let matches=roster.filter(person=>normalizedName(person.name)===key);
+  if(!matches.length){
+    const byId=roster.find(person=>person.id===value);
+    if(byId)return byId.id;
+    const first=shortName(key.split(' ')[0]);
+    const alias=staffAliases.get(key)??staffAliases.get(key.split(' ')[0]);
+    matches=roster.filter(person=>{
+      const candidate=normalizedName(person.name);
+      return candidate===alias || (key==='cl kang'&&candidate==='kang') ||
+        (/^[a-z]{3,}$/.test(first) && shortName(candidate)===first);
+    });
+  }
+  if(matches.length>1)throw new Error('負責人「'+value+'」有多個符合人選，請改用名單上的完整名稱');
+  if(!matches.length)throw new Error('找不到負責人「'+value+'」');
+  return matches[0].id;
+}
+
 export function previewExcelPaste(source,columns,roster) {
   const worksheet=readExcelRows(source);
   if(!worksheet.length)throw new Error('請先貼上 Excel 資料');
-  const names=new Map(columns.map(col=>[col.name,col.id]));
-  const header=[...worksheet[0].cells.map(cell=>cell.trim())];
+  const names=new Map(columns.map(col=>[col.name.normalize('NFKC'),col.id]));
+  const header=worksheet[0].cells.map(cell=>cell.normalize('NFKC').trim());
   while(header.at(-1)==='')header.pop();
-  const hasHeader=header.includes(FIXED_COLUMNS.title);
-  if(!hasHeader&&header.length>1&&header.every(name=>names.has(name)))throw new Error('Excel 欄名需要包含「處理事項」');
+  const studentHeader=!header.includes(FIXED_COLUMNS.title)&&header.includes('學生名稱');
+  if(studentHeader)names.set('學生名稱','title');
+  const hasHeader=header.includes(FIXED_COLUMNS.title)||studentHeader;
+  if(!hasHeader&&header.length>1&&header.every(name=>names.has(name)))throw new Error('Excel 欄名需要包含「處理事項」或「學生名稱」');
   let mapping;
   if(hasHeader){
     mapping=header.map(name=>{
@@ -72,31 +110,20 @@ export function previewExcelPaste(source,columns,roster) {
   }else mapping=columns.map(col=>col.id);
   if(!worksheet.length)throw new Error('只貼上了欄名，沒有事項');
   if(worksheet.length>ROW_LIMIT)throw new Error('貼上筆數超過上限');
-  const normalize=value=>value.normalize('NFKC').trim().toLocaleLowerCase('zh-TW');
   const rows=worksheet.map(({cells,line})=>{
     try {
       if(cells.slice(mapping.length).some(cell=>cell.trim()))throw new Error('資料欄數超過目前表格');
       const values=Object.fromEntries(mapping.map((id,index)=>[id,text(cells[index]??'',id==='title'?180:1500)]));
       if(!values.title)throw new Error('處理事項不能空白');
-      if(values.assignee){
-        const name=normalize(values.assignee);
-        if(name==='未分配')values.assignee='';
-        else {
-          const matches=roster.filter(person=>normalize(person.name)===name);
-          if(matches.length>1)throw new Error('名單有重複的負責人「'+values.assignee+'」');
-          const person=matches[0]??roster.find(person=>person.id===values.assignee);
-          if(!person)throw new Error('找不到負責人「'+values.assignee+'」');
-          values.assignee=person.id;
-        }
-      }
-      const status=normalize(values.status??'');
+      if(values.assignee)values.assignee=matchAssignee(values.assignee,roster);
+      const status=normalizedText(values.status??'');
       if(['已完成','完成','是','done','true','1','✓','✅'].includes(status))values.status='done';
       else if(['待處理','未完成','否','pending','false','0',''].includes(status))values.status='pending';
       else throw new Error('無法辨識完成狀態「'+values.status+'」');
       return values;
     } catch(error){throw new Error('第 '+line+' 列：'+error.message);}
   });
-  return {rows,mapping};
+  return {rows,mapping,labels:hasHeader?header:mapping.map(id=>columns.find(col=>col.id===id).name)};
 }
 
 export function changeBoard(board,command,{roster=[],newId}={}) {
