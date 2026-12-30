@@ -1,8 +1,9 @@
-import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=5';
+import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, moveRowOrder, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=6';
 
 const $=id=>document.getElementById(id);
-const dialog=$('dialog'), form=$('form'), grid=$('rows'), table=$('tracker-table');
+const dialog=$('dialog'), form=$('form'), grid=$('rows'), table=$('tracker-table'), sheet=$('sheet');
 const paths={
+  undo:'<path d="M3 7v6h6m-6 0 5-5a7 7 0 1 1 10 10"/>',
   refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 7 3l2 2M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-7-3l-2-2m0 5v-5h5"/>',
   columns:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>',
   clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m0 7h8m-8 5h5"/>',
@@ -26,6 +27,7 @@ let loadTask=null, rosterTask=null, lastRoster=0, work=Promise.resolve(), queued
 let dialogAction=null, dialogBusy=false, shareUrl='';
 let sharedView=new URLSearchParams(location.search).get('share')==='1', resizing=false;
 let editingHeader='', selectingRows=false, deletingRows=false;
+let orderingRows=false, rowDrag=null, undoHistory={count:0,latest:null};
 const selectedRows=new Set();
 const setStatus=(message,error=false)=>{$('sync').textContent=message;$('sync').classList.toggle('error',error);};
 async function api(query='',body){
@@ -40,7 +42,8 @@ async function api(query='',body){
 }
 function setAccessError(message){
   role='';
-  editingHeader='';selectingRows=false;selectedRows.clear();
+  editingHeader='';selectingRows=false;orderingRows=false;selectedRows.clear();
+  clearRowDrag();
   $('board').hidden=true;$('access').hidden=false;$('access').textContent=message;
   $('share').hidden=$('toolbox').hidden=true;
 }
@@ -49,19 +52,21 @@ function apply(data){
   const changed=data.version!==version || Boolean(data.role&&role!==data.role);
   version=data.version;board=data.board;
   if(data.role)role=data.role;
+  undoHistory=data.history??{count:0,latest:null};
   if(typeof data.sharing==='boolean')sharing=data.sharing;
   $('toolbox').hidden=$('share').hidden=role!=='owner';
   document.querySelectorAll('[data-owner]').forEach(control=>{control.hidden=role!=='owner';});
   $('board').hidden=false;$('access').hidden=true;
+  updateHistory();
   if(changed)draw();
 }
-async function refresh(){
+async function refresh(keepStatus=false){
   if(loadTask || document.hidden || queued)return loadTask;
   const mode=sharedView;
   loadTask=api().then(data=>{
     if(mode!==sharedView)return;
     apply(data);
-    if(!queued)setStatus(rosterError?'上次名單讀取失敗':'已同步');
+    if(!queued&&!keepStatus)setStatus(rosterError?'上次名單讀取失敗':'已同步');
   }).catch(error=>{
     if(mode!==sharedView)return;
     if(error.status===401 || version<0)setAccessError(error.message);
@@ -78,20 +83,33 @@ async function refreshRoster(force=false){
   }).catch(()=>{rosterError=true;setStatus('無法讀取打掃安排的同仁名單。',true);}).finally(()=>{rosterTask=null;});
   return rosterTask;
 }
-function save(command){
-  if(role!=='owner'&&command.type!=='cell')return Promise.reject(new Error('同仁只能編輯現有儲存格'));
+function write(body,success){
   queued++;
+  updateHistory();
   setStatus('儲存中…');
-  const request=work.then(()=>api('',{action:'change',command})).then(data=>{
-    apply(data);setStatus('已儲存');
+  const request=work.then(()=>api('',body)).then(data=>{
+    apply(data);setStatus(success);
   }).catch(error=>{
     if(error.status===401)setAccessError(error.message);
     else setStatus(error.message,true);
     throw error;
-  }).finally(()=>{queued--;});
-  work=request.catch(error=>{if(error.status===409)void refresh();});
+  }).finally(()=>{queued--;updateHistory();});
+  work=request.catch(error=>{if(error.status===409)void refresh(true);});
   return request;
 }
+function save(command){
+  if(role!=='owner'&&command.type!=='cell')return Promise.reject(new Error('同仁只能編輯現有儲存格'));
+  return write({action:'change',command},'已儲存');
+}
+function updateHistory(){
+  $('undo-label').textContent=undoHistory.count?'復原 '+undoHistory.count:'復原';
+  $('undo').disabled=role!=='owner'||!undoHistory.count||queued>0||!!rowDrag;
+  $('undo').title=undoHistory.count?'復原上一筆修改':'沒有可復原的修改';
+}
+$('undo').onclick=()=>{
+  if(role!=='owner'||!undoHistory.latest||queued||rowDrag)return;
+  void write({action:'undo',expected:undoHistory.latest},'已復原一筆修改').catch(()=>{});
+};
 function makeCell(row,col){
   const td=element('td');td.dataset.column=col.id;
   const previous=cellValue(row,col.id);
@@ -213,7 +231,10 @@ function updateSelection(){
   const active=role==='owner'&&selectingRows;
   const toggle=$('select-rows'), remove=$('delete-rows');
   toggle.textContent=active?'取消選取':'選取列';toggle.setAttribute('aria-pressed',String(active));
-  toggle.disabled=deletingRows||(!active&&!available.size);
+  toggle.disabled=deletingRows||!!rowDrag||(!active&&!available.size);
+  $('order-rows').setAttribute('aria-pressed',String(orderingRows));
+  $('order-rows-label').textContent=orderingRows?'完成排序':'排序列';
+  $('order-rows').disabled=deletingRows||!!rowDrag||(!orderingRows&&board.rows.length<2);
   remove.hidden=!active;remove.disabled=deletingRows||!selectedRows.size;
   remove.textContent=selectedRows.size?'刪除 '+selectedRows.size+' 列':'刪除所選列';
   for(const check of grid.querySelectorAll('[data-select-row]')){
@@ -227,8 +248,13 @@ function updateSelection(){
   }
 }
 $('select-rows').onclick=()=>{
-  if(role!=='owner'||deletingRows)return;
+  if(role!=='owner'||deletingRows||rowDrag)return;
+  orderingRows=false;
   selectingRows=!selectingRows;selectedRows.clear();draw();
+};
+$('order-rows').onclick=()=>{
+  if(role!=='owner'||deletingRows||rowDrag)return;
+  selectingRows=false;selectedRows.clear();orderingRows=!orderingRows;draw();
 };
 $('delete-rows').onclick=async()=>{
   if(role!=='owner'||deletingRows||!selectedRows.size)return;
@@ -239,13 +265,76 @@ $('delete-rows').onclick=async()=>{
   catch{ /* Keep valid selections available if the write fails. */ }
   finally{deletingRows=false;draw();}
 };
+function clearRowDrag(){
+  if(!rowDrag)return;
+  cancelAnimationFrame(rowDrag.frame);
+  rowDrag.source.classList.remove('moving-row');
+  if(rowDrag.target)delete rowDrag.target.dataset.rowDrop;
+  rowDrag=null;
+  updateHistory();
+}
+function rowDragFrame(allowScroll=true){
+  const drag=rowDrag;
+  if(!drag)return;
+  drag.frame=0;
+  const bounds=sheet.getBoundingClientRect(), top=Math.max(bounds.top,table.querySelector('th').getBoundingClientRect().bottom,0);
+  const viewportBottom=Math.min(bounds.bottom,innerHeight), bottom=Math.min(viewportBottom,grid.getBoundingClientRect().bottom);
+  const distance=drag.y<top+25?drag.y-(top+25):drag.y>viewportBottom-25?drag.y-(viewportBottom-25):0;
+  const before=sheet.scrollTop;
+  if(allowScroll&&distance)sheet.scrollTop+=Math.max(-18,Math.min(18,distance/2));
+  const hit=document.elementFromPoint(bounds.left+12,Math.max(top+1,Math.min(bottom-2,drag.y)))?.closest('tr[data-row]');
+  if(drag.target)delete drag.target.dataset.rowDrop;
+  drag.target=hit&&grid.contains(hit)&&hit!==drag.source?hit:null;
+  if(drag.target)drag.target.dataset.rowDrop=drag.ids.indexOf(drag.target.dataset.row)>drag.ids.indexOf(drag.source.dataset.row)?'after':'before';
+  if(before!==sheet.scrollTop)drag.frame=requestAnimationFrame(rowDragFrame);
+}
+function saveRowOrder(ids,id,target){
+  const order=moveRowOrder(ids,id,target);
+  if(order===ids){if(needsRender)draw();return;}
+  void save({type:'order-rows',expected:ids,order}).catch(()=>draw());
+}
+function rowOrderHandle(row,line,label){
+  const handle=button('拖曳排序：'+label,null,'grip');
+  handle.classList.add('row-grip');handle.dataset.orderRow=row.id;
+  handle.onpointerdown=event=>{
+    if(event.button!==0||queued||rowDrag||role!=='owner')return;
+    event.preventDefault();handle.setPointerCapture(event.pointerId);
+    rowDrag={pointer:event.pointerId,start:event.clientY,y:event.clientY,source:line,target:null,frame:0,ids:board.rows.map(item=>item.id)};
+    updateSelection();updateHistory();
+  };
+  handle.onpointermove=event=>{
+    if(rowDrag?.pointer!==event.pointerId)return;
+    rowDrag.y=event.clientY;
+    if(Math.abs(rowDrag.y-rowDrag.start)<4&&!line.classList.contains('moving-row'))return;
+    line.classList.add('moving-row');
+    if(!rowDrag.frame)rowDrag.frame=requestAnimationFrame(rowDragFrame);
+  };
+  function finish(event,commit){
+    if(rowDrag?.pointer!==event.pointerId)return;
+    if(commit&&line.classList.contains('moving-row')){cancelAnimationFrame(rowDrag.frame);rowDragFrame(false);}
+    const {ids,target}=rowDrag;clearRowDrag();updateSelection();
+    if(commit&&target)saveRowOrder(ids,row.id,target.dataset.row);
+    else if(needsRender)draw();
+  }
+  handle.onpointerup=event=>finish(event,true);
+  handle.onpointercancel=event=>finish(event,false);
+  handle.onlostpointercapture=event=>finish(event,false);
+  handle.onkeydown=event=>{
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
+    event.preventDefault();if(queued||rowDrag)return;
+    const ids=board.rows.map(item=>item.id), at=ids.indexOf(row.id);
+    const target=event.key==='Home'?0:event.key==='End'?ids.length-1:at+(event.key==='ArrowUp'?-1:1);
+    saveRowOrder(ids,row.id,ids[target]);
+  };
+  return handle;
+}
 function draw(){
   const done=board.rows.filter(row=>cellValue(row,'status')==='done').length;
   $('counts').textContent=`${board.rows.length-done} 待處理 · ${done} 已完成`;
   updateSelection();
-  if(resizing||editingHeader||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
+  if(rowDrag||resizing||editingHeader||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
   needsRender=false;
-  const {resize:focusedResize,rename:focusedRename}=document.activeElement?.dataset??{};
+  const {resize:focusedResize,rename:focusedRename,orderRow:focusedRow}=document.activeElement?.dataset??{};
   const owner=role==='owner';
   const heading=element('tr'), cols=[];
   for(const column of board.columns){
@@ -258,7 +347,9 @@ function draw(){
   if(owner){
     const actions=element('th',''), col=element('col');col.style.width='48px';
     actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');
-    if(selectingRows){
+    if(orderingRows){
+      actions.classList.add('row-selection');actions.setAttribute('aria-label','列排序');heading.prepend(actions);cols.unshift(col);
+    }else if(selectingRows){
       const {target,check}=rowCheck('選取所有列');check.id='select-all-rows';
       check.onchange=()=>{selectedRows.clear();if(check.checked)for(const row of board.rows)selectedRows.add(row.id);updateSelection();};
       actions.classList.add('row-selection');actions.append(target);heading.prepend(actions);cols.unshift(col);
@@ -272,7 +363,9 @@ function draw(){
     if(owner){
       const action=element('td');action.className='row-actions';
       const label=rowLabel(row,board.columns);
-      if(selectingRows){
+      if(orderingRows){
+        action.classList.add('row-selection');action.append(rowOrderHandle(row,line,label));line.prepend(action);
+      }else if(selectingRows){
         const {target,check}=rowCheck('選取：'+label);check.dataset.selectRow=row.id;
         check.onchange=()=>{if(check.checked)selectedRows.add(row.id);else selectedRows.delete(row.id);updateSelection();};
         action.classList.add('row-selection');action.append(target);line.prepend(action);
@@ -290,6 +383,7 @@ function draw(){
   updateSelection();
   if(focusedResize&&owner)$('head').querySelector(`[data-resize="${CSS.escape(focusedResize)}"]`)?.focus({preventScroll:true});
   if(focusedRename&&owner)$('head').querySelector(`[data-rename="${CSS.escape(focusedRename)}"]`)?.focus({preventScroll:true});
+  if(focusedRow&&owner)grid.querySelector(`[data-order-row="${CSS.escape(focusedRow)}"]`)?.focus();
 }
 grid.addEventListener('focusout',()=>queueMicrotask(()=>{if(needsRender)draw();}));
 

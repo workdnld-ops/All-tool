@@ -36,6 +36,14 @@ export const rowLabel = (row,columns) => row.values.title || row.values[studentC
 const hasItem = (values,student) => Boolean(values.title||(student&&values[student]));
 const itemRequired = student => student?'處理事項或學生名稱至少填一欄':'處理事項不能空白';
 
+export function moveRowOrder(ids,id,target) {
+  const from=ids.indexOf(id), to=ids.indexOf(target);
+  if(from<0||to<0||from===to)return ids;
+  const order=[...ids];
+  order.splice(from,1);order.splice(to,0,id);
+  return order;
+}
+
 function readMarkdownRows(input) {
   const lines=input.split('\n').map((text,index)=>({text:text.trim(),line:index+1})).filter(({text})=>text);
   if(!lines[0]?.text.includes('|') || !lines[1]?.text.includes('|'))return null;
@@ -204,11 +212,12 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
     if (Object.hasOwn(FIXED_COLUMNS,column.id)) throw new Error('固定欄位只能調整順序或寬度');
     next.columns=next.columns.filter(item=>item.id!==column.id);
     for (const item of next.rows) delete item.values[column.id];
-  } else if (command.type==='order-columns') {
-    const ids=next.columns.map(item=>item.id);
-    if (!Array.isArray(command.expected) || ids.join('|')!==command.expected.join('|')) throw new BoardConflict('欄位已更新，請重新排序');
-    if (!Array.isArray(command.order) || command.order.length!==ids.length || new Set(command.order).size!==ids.length || !command.order.every(id=>ids.includes(id))) throw new Error('欄位順序格式不正確');
-    next.columns=command.order.map(id=>next.columns.find(item=>item.id===id));
+  } else if (command.type==='order-columns'||command.type==='order-rows') {
+    const group=command.type==='order-columns'?'columns':'rows', items=next[group];
+    const label=group==='columns'?'欄位':'事項列', byId=new Map(items.map(item=>[item.id,item]));
+    if (!Array.isArray(command.expected)||command.expected.length!==items.length||!items.every((item,index)=>item.id===command.expected[index])) throw new BoardConflict(label+'已更新，請重新排序');
+    if (!Array.isArray(command.order)||command.order.length!==items.length||new Set(command.order).size!==items.length||!command.order.every(id=>byId.has(id))) throw new Error(label+'順序格式不正確');
+    next[group]=command.order.map(id=>byId.get(id));
   } else throw new Error('無效操作');
   return next;
 }

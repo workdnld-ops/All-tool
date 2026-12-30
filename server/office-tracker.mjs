@@ -1,12 +1,17 @@
 import { hasSession } from './toolbox-auth.mjs';
 import { BoardConflict, changeBoard, cleaningRoster, emptyBoard } from '../apps/office-tracker/model.mjs';
+import { HISTORY_LIMIT, emptyHistory, officeUndoRecord, undoOfficeEdit } from './office-history.mjs';
 
 export const OFFICE_PATH='/apps/office-tracker/';
 export const officeFiles=new Set(['','index.html','app.mjs','model.mjs','styles.css'].map(file=>OFFICE_PATH+file));
 const COOKIE='__Secure-office-tracker';
+const EDITOR_COOKIE='__Secure-office-editor';
 const rosterUrl='https://money-card-6bf98-default-rtdb.firebaseio.com/users/single-user/cleaningSchedule/staff.json';
 const schema=`CREATE TABLE IF NOT EXISTS office_tracker (
   id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, payload TEXT NOT NULL, invite_hash TEXT
+)`;
+const historySchema=`CREATE TABLE IF NOT EXISTS office_tracker_history (
+  editor TEXT NOT NULL, version INTEGER NOT NULL, delta TEXT NOT NULL, PRIMARY KEY (editor, version)
 )`;
 const maxRequestBytes=400000;
 const noStore={'Cache-Control':'private, no-store','CDN-Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',Vary:'Cookie'};
@@ -14,8 +19,32 @@ const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{...
 const tokenValid=token=>typeof token==='string'&&/^[a-f0-9]{64}$/.test(token);
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 const digest=async token=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
-const cookieToken=request=>(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(COOKIE+'='))?.slice(COOKIE.length+1);
+const cookieToken=(request,name=COOKIE)=>(request.headers.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='))?.slice(name.length+1);
 const accessCookie=token=>`${COOKIE}=${token}; Path=${OFFICE_PATH}; HttpOnly; Secure; SameSite=Lax; Max-Age=${60*60*24*30}`;
+const editorCookie=token=>`${EDITOR_COOKIE}=${token}; Path=${OFFICE_PATH}; HttpOnly; Secure; SameSite=Lax; Max-Age=${60*60*24*180}`;
+
+function historySummary(db,editor){
+  return db.prepare('SELECT COUNT(*) AS count, MAX(version) AS latest FROM office_tracker_history WHERE editor = ?').bind(editor);
+}
+
+async function commitWithHistory(db,version,board,entry,editor,ready,undoVersion){
+  if(!ready)await db.prepare(historySchema).run();
+  const writeId=crypto.randomUUID();
+  const payload=JSON.stringify({...board,historyReady:true,writeId});
+  const guard="EXISTS (SELECT 1 FROM office_tracker WHERE id = 1 AND json_extract(payload, '$.writeId') = ?)";
+  // Only append or consume history when the paired version-checked board write wins.
+  const write=db.prepare('UPDATE office_tracker SET version = version + 1, payload = ? WHERE id = 1 AND version = ? RETURNING version').bind(payload,version);
+  const journal=undoVersion===null
+    ? db.prepare(`INSERT INTO office_tracker_history (editor, version, delta) SELECT ?, ?, ? WHERE ${guard}`).bind(editor,version+1,JSON.stringify(entry),writeId)
+    : db.prepare(`DELETE FROM office_tracker_history WHERE editor = ? AND version = ? AND ${guard}`).bind(editor,undoVersion,writeId);
+  const all=[write,journal];
+  if(undoVersion===null)all.push(db.prepare(`DELETE FROM office_tracker_history WHERE editor = ? AND version NOT IN (
+    SELECT version FROM office_tracker_history WHERE editor = ? ORDER BY version DESC LIMIT ?
+  ) AND ${guard}`).bind(editor,editor,HISTORY_LIMIT,writeId));
+  all.push(historySummary(db,editor));
+  const results=await db.batch(all);
+  return results[0].results[0]?{version:results[0].results[0].version,history:results.at(-1).results[0]}:null;
+}
 
 async function getRow(db) {
   const table=await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'office_tracker'").first();
@@ -67,9 +96,15 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
     }
     const guestHash=(!owner && tokenValid(token))?await digest(token):'';
     if (!owner && (!guestHash || guestHash!==current?.invite_hash)) return json({error:'invite'},401);
+    const savedEditor=owner?cookieToken(request,EDITOR_COOKIE):null;
+    const newEditor=owner&&!tokenValid(savedEditor)?hex(crypto.getRandomValues(new Uint8Array(32))):null;
+    const editor=owner?await digest(newEditor??savedEditor):null;
+    const editorHeaders=newEditor?{'Set-Cookie':editorCookie(newEditor)}:{};
     if (request.method==='GET') {
       if (url.searchParams.get('view')==='roster') return json({people:await getRoster(fetcher)});
-      return json({role:owner?'owner':'guest',sharing:Boolean(current?.invite_hash),version:current?.version??0,board:current?JSON.parse(current.payload):emptyBoard()});
+      const {columns,rows,historyReady}=current?JSON.parse(current.payload):emptyBoard();
+      const history=owner?(historyReady?await historySummary(db,editor).first():emptyHistory):null;
+      return json({role:owner?'owner':'guest',sharing:Boolean(current?.invite_hash),version:current?.version??0,board:{columns,rows},history},200,editorHeaders);
     }
     if (body.action==='share' || body.action==='revoke') {
       if (!owner) return json({error:'只有管理者可以設定分享'},403);
@@ -78,7 +113,10 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
       await db.prepare('UPDATE office_tracker SET invite_hash = ? WHERE id = 1').bind(token?await digest(token):null).run();
       return json({sharing:Boolean(token),url:token?url.origin+OFFICE_PATH+'?share=1#access='+token:null});
     }
-    if (body.action!=='change') return json({error:'無效操作'},400);
+    const undo=body.action==='undo';
+    if (undo&&!owner) return json({error:'只有管理者可以復原'},403);
+    if (undo&&(!current||!Number.isSafeInteger(body.expected)||body.expected<=0))return json({error:'沒有可復原的修改'},409);
+    if (!undo&&body.action!=='change') return json({error:'無效操作'},400);
     const command=body.command;
     if (!owner && command?.type!=='cell') return json({error:'同仁只能編輯現有儲存格'},403);
     if (!current) { await initialize(db); current=await getRow(db); }
@@ -88,13 +126,28 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
     const newId='field-'+crypto.randomUUID();
     for (let attempt=0;attempt<3;attempt++) {
       if (!owner && guestHash!==current.invite_hash) return json({error:'邀請連結已撤銷'},401);
-      let next;
-      try { next=changeBoard(JSON.parse(current.payload),command,{roster,newId}); }
+      const {rows,columns,historyReady}=JSON.parse(current.payload), before={rows,columns};
+      let next, entry=null;
+      try {
+        if(undo){
+          const record=historyReady?await db.prepare('SELECT version, delta FROM office_tracker_history WHERE editor = ? ORDER BY version DESC LIMIT 1').bind(editor).first():null;
+          if(!record||record.version!==body.expected)throw new BoardConflict('復原紀錄已更新，請重新同步');
+          next=undoOfficeEdit(before,JSON.parse(record.delta));
+        }else{
+          next=changeBoard(before,command,{roster,newId});
+          if(JSON.stringify(before)===JSON.stringify(next)){
+            return json({board:next,version:current.version,history:owner?(historyReady?await historySummary(db,editor).first():emptyHistory):null},200,editorHeaders);
+          }
+          if(owner)entry=officeUndoRecord(before,next,command);
+        }
+      }
       catch (error) {return json({error:error.message},error instanceof BoardConflict?409:400);}
-      const payload=JSON.stringify(next);
+      const payload=JSON.stringify({...next,...(historyReady?{historyReady:true}:{})});
       if (new TextEncoder().encode(payload).length>850000) return json({error:'表格已達容量上限'},413);
-      const updated=await db.prepare('UPDATE office_tracker SET version = version + 1, payload = ? WHERE id = 1 AND version = ? AND (? = 1 OR invite_hash = ?) RETURNING version').bind(payload,current.version,Number(owner),guestHash).first();
-      if (updated) return json({board:next,version:updated.version});
+      const updated=owner
+        ? await commitWithHistory(db,current.version,next,entry,editor,historyReady,undo?body.expected:null)
+        : await db.prepare('UPDATE office_tracker SET version = version + 1, payload = ? WHERE id = 1 AND version = ? AND invite_hash = ? RETURNING version').bind(payload,current.version,guestHash).first();
+      if (updated) return json({board:next,version:updated.version,history:updated.history??null},200,editorHeaders);
       current=await getRow(db);
     }
     return json({error:'同時有其他更新，請稍後再試'},409);

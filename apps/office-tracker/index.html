@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f3f6f5">
   <title>庶務追蹤</title>
   <link rel="icon" href="/assets/toolbox-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="stylesheet" href="./styles.css?v=5">
 </head>
 <body>
   <main class="shell">
@@ -23,6 +23,8 @@
       <div class="toolbar board-tools">
         <div class="counts" id="counts"></div>
         <button class="icon-button" id="refresh" type="button" title="重新整理" aria-label="重新整理" data-icon="refresh"></button>
+        <button id="undo" type="button" data-owner hidden disabled><span data-icon="undo"></span><span id="undo-label">復原</span></button>
+        <button id="order-rows" type="button" aria-pressed="false" data-owner hidden><span data-icon="grip"></span><span id="order-rows-label">排序列</span></button>
         <button id="select-rows" type="button" aria-pressed="false" data-owner hidden>選取列</button>
         <button id="delete-rows" class="danger-action" type="button" hidden>刪除所選列</button>
         <button id="column-order" type="button" data-owner hidden><span data-icon="columns"></span>欄位順序</button>
@@ -30,7 +32,7 @@
         <button id="paste-excel" type="button" data-owner hidden><span data-icon="clipboard"></span>貼上 Excel</button>
         <button id="add-row" class="primary" type="button" data-owner hidden><span data-icon="plus"></span>新增事項</button>
       </div>
-      <div class="sheet" tabindex="0" aria-label="庶務追蹤表格">
+      <div class="sheet" id="sheet" tabindex="0" aria-label="庶務追蹤表格">
         <table id="tracker-table"><colgroup id="colgroup"></colgroup><thead id="head"></thead><tbody id="rows"></tbody></table>
       </div>
       <p id="sync" class="sync" role="status"></p>
@@ -45,6 +47,6 @@
       <div id="dialog-actions" class="toolbar"></div>
     </form>
   </dialog>
-  <script type="module" src="./app.mjs?v=5"></script>
+  <script type="module" src="./app.mjs?v=6"></script>
 </body>
 </html>

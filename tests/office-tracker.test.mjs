@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import { BoardConflict, changeBoard, cleaningRoster, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel } from '../apps/office-tracker/model.mjs';
+import { BoardConflict, changeBoard, cleaningRoster, columnSignature, columnWidth, emptyBoard, moveRowOrder, previewExcelPaste, rowLabel } from '../apps/office-tracker/model.mjs';
 import { issueSession } from '../server/toolbox-auth.mjs';
 import { handleOfficeTracker, OFFICE_PATH } from '../server/office-tracker.mjs';
+import { officeUndoRecord, undoOfficeEdit } from '../server/office-history.mjs';
 import { onRequest } from '../functions/_middleware.js';
 
 const origin='https://example.test';
@@ -109,10 +110,18 @@ test('batch row removal leaves every column unchanged and never deletes only par
 
 async function fixture(t) {
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
-  const env={TOOLBOX_PASSWORD:'test password',TOOLBOX_SESSION_SECRET:'secret only used in office tracker test',MEMBER_TRACKING_DB:{prepare(sql){
-    const statement=db.prepare(sql);
-    return {first:()=>statement.get(),run:()=>statement.run(),bind:(...args)=>({first:()=>statement.get(...args),run:()=>statement.run(...args)})};
-  }}};
+  const env={TOOLBOX_PASSWORD:'test password',TOOLBOX_SESSION_SECRET:'secret only used in office tracker test',MEMBER_TRACKING_DB:{
+    prepare(sql){
+      const statement=db.prepare(sql);
+      const bind=(...args)=>({first:()=>statement.get(...args),run:()=>statement.run(...args),all:()=>({results:statement.all(...args)})});
+      return {...bind(),bind};
+    },
+    async batch(statements){
+      db.exec('BEGIN');
+      try { const results=statements.map(statement=>statement.all());db.exec('COMMIT');return results; }
+      catch(error){db.exec('ROLLBACK');throw error;}
+    },
+  }};
   const owner='__Host-toolbox-session='+await issueSession(env,origin);
   let rosterRequests=0;
   const fetcher=async url=>{
@@ -140,7 +149,7 @@ test('sharing links have access only to the office tracker and revocation blocks
   assert.match(joined.headers.get('Cache-Control'),/no-store/);
   const guest=cookie.split(';')[0];
   assert.equal((await request(guest,{action:'share'})).status,403);
-  for (const type of ['add-row','delete-row','delete-rows','add-column','rename-column','delete-column','resize-column','order-columns','paste-rows']) {
+  for (const type of ['add-row','delete-row','delete-rows','add-column','rename-column','delete-column','resize-column','order-columns','order-rows','paste-rows']) {
     assert.equal((await request(guest,{action:'change',command:{type}})).status,403,type);
   }
   const both=owner+'; '+guest;
@@ -148,6 +157,7 @@ test('sharing links have access only to the office tracker and revocation blocks
   assert.equal((await (await request(both,undefined,'?share=1')).json()).role,'guest');
   assert.equal((await (await request(both)).json()).role,'owner');
   assert.equal((await request(both,{action:'change',command:{type:'delete-rows',rows:['row']}},'?share=1')).status,403);
+  assert.equal((await request(both,{action:'undo',expected:1},'?share=1')).status,403);
   assert.equal((await (await request(guest)).json()).role,'guest');
   const roster=await (await request(guest,undefined,'?view=roster')).json();
   assert.deepEqual(roster.people,cleaningRoster(names));
@@ -197,4 +207,70 @@ test('an owner can import multiple rows atomically and preserve previous records
   const reads=rosterRequests();
   assert.equal((await edit({type:'paste-rows',expected,rows:[{title:'Only title',status:'pending'}]})).status,200);
   assert.equal(rosterRequests(),reads);
+});
+
+test('row reorder saves stable IDs and undo preserves rows added later',()=>{
+  const initial=emptyBoard();
+  const before=changeBoard(initial,{type:'paste-rows',expected:columnSignature(initial.columns),rows:[
+    {title:'One',status:'pending'},{title:'Two',status:'pending'},{title:'Three',status:'pending'},
+  ]},{newId:'row'});
+  const expected=before.rows.map(row=>row.id), order=moveRowOrder(expected,'row-0','row-2');
+  const command={type:'order-rows',expected,order};
+  const after=changeBoard(before,command);
+  assert.deepEqual(after.rows.map(row=>row.id),['row-1','row-2','row-0']);
+  assert.throws(()=>changeBoard(after,command),BoardConflict);
+  const added=changeBoard(after,{type:'add-row',title:'New'},{newId:'new'});
+  const undo=officeUndoRecord(before,after,command);
+  assert.deepEqual(undoOfficeEdit(added,undo).rows.map(row=>row.id),['new',...expected]);
+  const deletion={type:'delete-rows',rows:['row-0','row-2']};
+  const deleted=changeBoard(before,deletion);
+  assert.deepEqual(undoOfficeEdit(deleted,officeUndoRecord(before,deleted,deletion)),before);
+});
+
+test('the owner browser remembers at most ten entries, each call consumes only the latest one',async t=>{
+  const {request,owner}=await fixture(t);
+  const loaded=await request(owner);
+  const editor=loaded.headers.get('Set-Cookie').split(';')[0];
+  const device=owner+'; '+editor;
+  const load=async()=> (await request(device)).json();
+  assert.deepEqual((await loaded.json()).history,{count:0,latest:null});
+  for(let index=0;index<12;index++){
+    assert.equal((await request(device,{action:'change',command:{type:'add-row',title:'Entry '+index}})).status,200);
+  }
+  let current=await load();assert.equal(current.history.count,10);
+  const last=current.history.latest;
+  const reverted=await request(device,{action:'undo',expected:last});assert.equal(reverted.status,200);
+  current=await reverted.json();
+  assert.equal(current.board.rows.length,11);
+  assert.equal(current.history.count,9);
+  assert.equal((await request(device,{action:'undo',expected:last})).status,409);
+  for(let index=9;index>0;index--){
+    current=await (await request(device,{action:'undo',expected:current.history.latest})).json();
+    assert.equal(current.history.count,index-1);
+  }
+  assert.deepEqual(current.board.rows.map(row=>row.values.title),['Entry 1','Entry 0']);
+  assert.deepEqual((await (await request(owner)).json()).history,{count:0,latest:null});
+});
+
+test('owner undo preserves unrelated guest edits and rejects a conflict on the edited cell',async t=>{
+  const {request,owner}=await fixture(t);
+  const editor=(await request(owner)).headers.get('Set-Cookie').split(';')[0];
+  const device=owner+'; '+editor;
+  const created=await (await request(device,{action:'share'})).json();
+  const token=new URLSearchParams(new URL(created.url).hash.slice(1)).get('access');
+  const guest=(await request('',{action:'join',token})).headers.get('Set-Cookie').split(';')[0];
+  const edit=(cookie,command)=>request(cookie,{action:'change',command});
+  const row=(await (await edit(device,{type:'add-row',title:'Work'})).json()).board.rows[0].id;
+  const cell=(column,expected,value)=>({type:'cell',row,column,expected,value});
+  let change=await (await edit(device,cell('notes','','My note'))).json();
+  await edit(guest,cell('status','pending','done'));
+  const reverted=await (await request(device,{action:'undo',expected:change.history.latest})).json();
+  assert.equal(reverted.board.rows[0].values.status,'done');
+  assert.equal(reverted.board.rows[0].values.notes,undefined);
+  change=await (await edit(device,cell('notes','','Other note'))).json();
+  await edit(guest,cell('notes','Other note','Colleague note'));
+  assert.equal((await request(device,{action:'undo',expected:change.history.latest})).status,409);
+  const unchanged=await (await request(device)).json();
+  assert.equal(unchanged.board.rows[0].values.notes,'Colleague note');
+  assert.deepEqual(unchanged.history,change.history);
 });
