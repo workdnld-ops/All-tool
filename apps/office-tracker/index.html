@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f3f6f5">
   <title>庶務追蹤</title>
   <link rel="icon" href="/assets/toolbox-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=2">
+  <link rel="stylesheet" href="./styles.css?v=3">
 </head>
 <body>
   <main class="shell">
@@ -29,7 +29,7 @@
         <button id="add-row" class="primary" type="button" data-owner hidden><span data-icon="plus"></span>新增事項</button>
       </div>
       <div class="sheet" tabindex="0" aria-label="庶務追蹤表格">
-        <table><thead id="head"></thead><tbody id="rows"></tbody></table>
+        <table id="tracker-table"><colgroup id="colgroup"></colgroup><thead id="head"></thead><tbody id="rows"></tbody></table>
       </div>
       <p id="sync" class="sync" role="status"></p>
     </section>
@@ -43,6 +43,6 @@
       <div id="dialog-actions" class="toolbar"></div>
     </form>
   </dialog>
-  <script type="module" src="./app.mjs?v=3"></script>
+  <script type="module" src="./app.mjs?v=4"></script>
 </body>
 </html>

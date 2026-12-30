@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import { BoardConflict, changeBoard, cleaningRoster, columnSignature, emptyBoard, previewExcelPaste } from '../apps/office-tracker/model.mjs';
+import { BoardConflict, changeBoard, cleaningRoster, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel } from '../apps/office-tracker/model.mjs';
 import { issueSession } from '../server/toolbox-auth.mjs';
 import { handleOfficeTracker, OFFICE_PATH } from '../server/office-tracker.mjs';
 import { onRequest } from '../functions/_middleware.js';
@@ -59,6 +59,39 @@ test('the student and full-name owner format works as Excel TSV or a Markdown ta
   assert.throws(()=>previewExcelPaste(tsv,columns,roster.filter(person=>person.name!=='阿康')),/第 9 列.*找不到負責人/);
 });
 
+test('a matching custom student column takes precedence, and student-only rows remain editable',()=>{
+  const roster=cleaningRoster(names);
+  const board=changeBoard(emptyBoard(),{type:'add-column',name:'學生名稱'},{newId:'student'});
+  const source='負責人\t學生名稱\nSecond\t測試學生';
+  const {rows,mapping}=previewExcelPaste(source,board.columns,roster);
+  assert.deepEqual(mapping,['assignee','student']);
+  assert.deepEqual(rows,[{assignee:'crew-2',student:'測試學生',status:'pending'}]);
+  const saved=changeBoard(board,{type:'paste-rows',expected:columnSignature(board.columns),rows},{roster,newId:'paste'});
+  assert.equal(saved.rows[0].values.title,undefined);
+  assert.equal(rowLabel(saved.rows[0],saved.columns),'測試學生');
+  const command={type:'cell',row:saved.rows[0].id,column:'status',expected:'pending',value:'done'};
+  assert.equal(changeBoard(saved,command).rows[0].values.status,'done');
+  assert.throws(()=>changeBoard(saved,{...command,column:'student',expected:'測試學生',value:''}),/至少填一欄/);
+});
+
+test('width is stored by ID and multi-column deletion is atomic, keeping the fixed columns and rows',()=>{
+  let board=changeBoard(emptyBoard(),{type:'add-column',name:'學生名稱'},{newId:'student'});
+  board=changeBoard(board,{type:'add-column',name:'分店'},{newId:'store'});
+  board=changeBoard(board,{type:'add-column',name:'日期'},{newId:'date'});
+  board=changeBoard(board,{type:'paste-rows',expected:columnSignature(board.columns),rows:[{student:'測試',store:'內湖',date:'1/20',status:'pending'}]},{newId:'row'});
+  const expected=columnWidth(board.columns[0]);
+  const resized=changeBoard(board,{type:'resize-column',column:'title',width:320,expected});
+  assert.equal(columnWidth(resized.columns[0]),320);
+  assert.throws(()=>changeBoard(resized,{type:'resize-column',column:'title',width:321,expected}),BoardConflict);
+  assert.throws(()=>changeBoard(resized,{type:'resize-column',column:'title',width:641,expected:320}),/超出/);
+  assert.throws(()=>changeBoard(resized,{type:'delete-columns',columns:['store','title']}),/固定欄位/);
+  assert.throws(()=>changeBoard(resized,{type:'delete-columns',columns:['store','missing']}),BoardConflict);
+  const trimmed=changeBoard(resized,{type:'delete-columns',columns:['store','date']});
+  assert.deepEqual(trimmed.rows[0].values,{student:'測試',status:'pending'});
+  assert.equal(trimmed.columns[0].width,320);
+  assert.equal(resized.columns.length,7);
+});
+
 async function fixture(t) {
   const db=new DatabaseSync(':memory:');t.after(()=>db.close());
   const env={TOOLBOX_PASSWORD:'test password',TOOLBOX_SESSION_SECRET:'secret only used in office tracker test',MEMBER_TRACKING_DB:{prepare(sql){
@@ -92,9 +125,14 @@ test('sharing links have access only to the office tracker and revocation blocks
   assert.match(joined.headers.get('Cache-Control'),/no-store/);
   const guest=cookie.split(';')[0];
   assert.equal((await request(guest,{action:'share'})).status,403);
-  for (const type of ['add-row','delete-row','add-column','rename-column','delete-column','order-columns','paste-rows']) {
+  for (const type of ['add-row','delete-row','add-column','rename-column','delete-column','delete-columns','resize-column','order-columns','paste-rows']) {
     assert.equal((await request(guest,{action:'change',command:{type}})).status,403,type);
   }
+  const both=owner+'; '+guest;
+  assert.equal(new URL(created.url).searchParams.get('share'),'1');
+  assert.equal((await (await request(both,undefined,'?share=1')).json()).role,'guest');
+  assert.equal((await (await request(both)).json()).role,'owner');
+  assert.equal((await request(both,{action:'change',command:{type:'delete-columns',columns:['title']}},'?share=1')).status,403);
   assert.equal((await (await request(guest)).json()).role,'guest');
   const roster=await (await request(guest,undefined,'?view=roster')).json();
   assert.deepEqual(roster.people,cleaningRoster(names));

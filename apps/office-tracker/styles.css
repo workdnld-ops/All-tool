@@ -24,13 +24,16 @@ h2{font-size:1.05rem}
 .error{color:var(--red)}
 .sheet{overflow:auto;background:white;border:1px solid var(--line);border-radius:8px;max-height:calc(100dvh - 154px);min-height:124px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 table{width:100%;border-spacing:0;text-align:left}
+#tracker-table{table-layout:fixed}
 th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:top}
 th{position:sticky;z-index:1;top:0;padding:9px 7px;background:#e9f0ed;color:#344a43;font-size:.84rem;overflow-wrap:anywhere}
-td{padding:4px;min-width:144px}
-td[data-column="title"]{min-width:180px;width:29%}
-td[data-column="notes"]{min-width:180px;width:22%}
-td[data-column="assignee"]{min-width:120px;width:15%}
-td[data-column="status"]{min-width:106px;width:12%}
+td{padding:4px}
+th.resizable{padding-right:19px}
+.column-resize{position:absolute;inset:0 0 0 auto;width:16px;display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none}
+.column-resize::after{content:"";width:2px;height:55%;background:#90aaa0}
+.column-resize:hover::after,.column-resize:focus-visible::after,.resizing .column-resize::after{background:var(--blue)}
+.column-resize:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+.resizing,.resizing *{cursor:col-resize!important;user-select:none}
 thead th:last-child,tbody td:last-child{border-right:0}
 .row-actions{min-width:48px;width:48px;text-align:center}
 tbody tr:last-child td{border-bottom:0}
@@ -57,7 +60,10 @@ dialog input{min-height:42px;width:100%;padding:7px;border:1px solid var(--line)
 .column-line{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:5px;border:1px solid var(--line);border-radius:6px;padding:3px}
 .column-line.drop-target{border-color:var(--blue);background:var(--ice)}
 .column-name{font-size:.9rem;font-weight:650;overflow-wrap:anywhere}
-.column-actions{display:flex;gap:2px}
+.column-actions{display:flex;align-items:center;gap:2px}
 .column-actions .icon-button{width:32px;min-height:34px}
+.column-check{width:34px;height:34px;display:grid;place-items:center;cursor:pointer}
+.column-actions .select-column{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--red);cursor:pointer}
+.danger-action{color:var(--red)}
 .drag{touch-action:none;cursor:grab}
 @media(max-width:560px){.top{align-items:center}.board-tools{justify-content:flex-start}.counts{flex:1 0 100%}.sheet{max-height:calc(100dvh - 176px)}}

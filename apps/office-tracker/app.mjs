@@ -1,7 +1,7 @@
-import { FIXED_COLUMNS, ROW_LIMIT, cellValue, columnSignature, emptyBoard, previewExcelPaste } from './model.mjs?v=3';
+import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=4';
 
 const $=id=>document.getElementById(id);
-const dialog=$('dialog'), form=$('form'), grid=$('rows');
+const dialog=$('dialog'), form=$('form'), grid=$('rows'), table=$('tracker-table');
 const paths={
   refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 7 3l2 2M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-7-3l-2-2m0 5v-5h5"/>',
   columns:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>',
@@ -25,9 +25,12 @@ function button(text,action,symbol=''){
 let board=emptyBoard(), version=-1, role='', sharing=false, people=[], rosterError=false;
 let loadTask=null, rosterTask=null, lastRoster=0, work=Promise.resolve(), queued=0, needsRender=false;
 let dialogAction=null, dialogBusy=false, shareUrl='';
+let sharedView=new URLSearchParams(location.search).get('share')==='1', resizing=false;
 const setStatus=(message,error=false)=>{$('sync').textContent=message;$('sync').classList.toggle('error',error);};
 async function api(query='',body){
-  const response=await fetch('./api'+query,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000),...(body?{
+  const params=new URLSearchParams(query);
+  if(sharedView)params.set('share','1');
+  const response=await fetch('./api'+(params.size?'?'+params:''),{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000),...(body?{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
   }:{})});
   const value=await response.json();
@@ -52,10 +55,13 @@ function apply(data){
 }
 async function refresh(){
   if(loadTask || document.hidden || queued)return loadTask;
+  const mode=sharedView;
   loadTask=api().then(data=>{
+    if(mode!==sharedView)return;
     apply(data);
     if(!queued)setStatus(rosterError?'上次名單讀取失敗':'已同步');
   }).catch(error=>{
+    if(mode!==sharedView)return;
     if(error.status===401 || version<0)setAccessError(error.message);
     else if(!queued)setStatus('無法更新，保留上次讀取的資料。',true);
   }).finally(()=>{loadTask=null;});
@@ -104,7 +110,7 @@ function makeCell(row,col){
     if(previous.includes('\n'))field.rows=Math.min(3,previous.split('\n').length);
   }
   field.className='cell';field.value=previous;
-  field.setAttribute('aria-label',col.id==='title'?col.name:col.name+'：'+row.values.title);
+  field.setAttribute('aria-label',col.id==='title'?col.name:col.name+'：'+rowLabel(row,board.columns));
   let expected=previous;
   field.addEventListener('change',()=>{
     const value=field.value.trim(), original=expected;
@@ -121,23 +127,75 @@ function makeCell(row,col){
   if(field.tagName==='INPUT')field.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)field.blur();});
   td.append(field);return td;
 }
+function fitTable(){
+  table.style.width=[...$('colgroup').children].reduce((sum,col)=>sum+parseInt(col.style.width,10),0)+'px';
+}
+function resizeHandle(column,col){
+  const handle=element('span');handle.className='column-resize';handle.dataset.resize=column.id;
+  handle.tabIndex=0;handle.title='調整欄寬：'+column.name;
+  handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');handle.setAttribute('aria-label',handle.title);
+  handle.setAttribute('aria-valuemin',MIN_COLUMN_WIDTH);handle.setAttribute('aria-valuemax',MAX_COLUMN_WIDTH);
+  const previous=columnWidth(column);
+  let width=previous, drag=null;
+  function showWidth(value){
+    width=Math.min(MAX_COLUMN_WIDTH,Math.max(MIN_COLUMN_WIDTH,Math.round(value)));
+    col.style.width=width+'px';fitTable();handle.setAttribute('aria-valuenow',width);
+  }
+  function persist(){
+    if(width===previous){if(needsRender)draw();return;}
+    void save({type:'resize-column',column:column.id,expected:previous,width}).catch(()=>draw());
+  }
+  handle.setAttribute('aria-valuenow',width);
+  handle.onpointerdown=event=>{
+    if(event.button!==0||resizing||queued||role!=='owner')return;
+    event.preventDefault();drag={pointer:event.pointerId,x:event.clientX};resizing=true;
+    handle.setPointerCapture(event.pointerId);
+    table.classList.add('resizing');
+  };
+  handle.onpointermove=event=>{if(drag?.pointer===event.pointerId)showWidth(previous+event.clientX-drag.x);};
+  function finish(event,commit){
+    if(drag?.pointer!==event.pointerId)return;
+    drag=null;resizing=false;table.classList.remove('resizing');
+    if(commit)persist();else draw();
+  }
+  handle.onpointerup=event=>finish(event,true);
+  handle.onpointercancel=event=>finish(event,false);
+  handle.onlostpointercapture=event=>finish(event,false);
+  handle.onkeydown=event=>{
+    if(!['ArrowLeft','ArrowRight'].includes(event.key))return;
+    event.preventDefault();
+    if(queued||resizing||role!=='owner')return;
+    showWidth(previous+(event.key==='ArrowRight'?16:-16));persist();
+  };
+  return handle;
+}
 function draw(){
   const done=board.rows.filter(row=>cellValue(row,'status')==='done').length;
   $('counts').textContent=`${board.rows.length-done} 待處理 · ${done} 已完成`;
-  if(grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
+  if(resizing||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
   needsRender=false;
-  const heading=element('tr');
-  for(const column of board.columns){const cell=element('th',column.name);cell.scope='col';heading.append(cell);}
+  const focusedResize=document.activeElement?.dataset.resize;
   const owner=role==='owner';
-  if(owner){const actions=element('th','');actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');heading.append(actions);}
+  const heading=element('tr'), cols=[];
+  for(const column of board.columns){
+    const cell=element('th',column.name), col=element('col');cell.scope='col';col.style.width=columnWidth(column)+'px';
+    if(owner){cell.className='resizable';cell.append(resizeHandle(column,col));}
+    heading.append(cell);cols.push(col);
+  }
+  if(owner){
+    const actions=element('th',''), col=element('col');col.style.width='48px';
+    actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');heading.append(actions);cols.push(col);
+  }
+  $('colgroup').replaceChildren(...cols);fitTable();
   $('head').replaceChildren(heading);
   const rows=board.rows.map(row=>{
     const line=element('tr');line.dataset.row=row.id;
     line.append(...board.columns.map(col=>makeCell(row,col)));
     if(owner){
       const action=element('td');action.className='row-actions';
-      action.append(button('刪除：'+row.values.title,()=>{
-        if(confirm('確定刪除「'+row.values.title+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
+      const label=rowLabel(row,board.columns);
+      action.append(button('刪除：'+label,()=>{
+        if(confirm('確定刪除「'+label+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
       },'trash'));
       line.append(action);
     }
@@ -145,6 +203,7 @@ function draw(){
   });
   if(!rows.length){const row=element('tr'),empty=element('td','目前沒有處理事項');empty.className='empty';empty.colSpan=board.columns.length+Number(owner);row.append(empty);rows.push(row);}
   grid.replaceChildren(...rows);
+  if(focusedResize&&owner)$('head').querySelector(`[data-resize="${CSS.escape(focusedResize)}"]`)?.focus({preventScroll:true});
 }
 grid.addEventListener('focusout',()=>queueMicrotask(()=>{if(needsRender)draw();}));
 
@@ -160,15 +219,20 @@ function editText(title,label,value,max,handler){
   showDialog(title,fieldLabel(label,field),[button('取消',()=>dialog.close()),submitButton('儲存')],async data=>{await handler(data.get('value'));dialog.close();});
   field.focus();
 }
-form.addEventListener('submit',async event=>{
-  event.preventDefault();
-  if(dialogBusy||!dialogAction)return;
+async function runDialogAction(action){
+  if(dialogBusy)return;
   dialogBusy=true;$('dialog-error').hidden=true;
-  const data=new FormData(form), controls=[...form.querySelectorAll('button,input')].filter(item=>!item.disabled);
+  const controls=[...form.querySelectorAll('button,input,textarea')].filter(item=>!item.disabled);
   controls.forEach(item=>{item.disabled=true;});
-  try{await dialogAction(data);}
+  try{await action();}
   catch(error){$('dialog-error').hidden=false;$('dialog-error').textContent=error.message;}
   finally{dialogBusy=false;controls.forEach(item=>{item.disabled=false;});}
+}
+form.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(!dialogAction)return;
+  const data=new FormData(form);
+  void runDialogAction(()=>dialogAction(data));
 });
 dialog.addEventListener('cancel',event=>{if(dialogBusy)event.preventDefault();});
 $('close').onclick=()=>dialog.close();
@@ -181,7 +245,9 @@ function pasteExcel(){
   const columns=board.columns, expected=columnSignature(columns);
   const source=element('textarea');source.name='excel';source.rows=5;source.placeholder='在這裡貼上 Excel 資料';
   const content=element('div');content.className='paste-form';
-  const note=element('p','可直接貼上「學生名稱、負責人」兩欄。學生名稱會存入處理事項，負責人以預覽中的名單名稱為準。');note.className='sync';
+  const note=element('p',studentColumnId(columns)
+    ? '「學生名稱」會存到同名欄位。負責人以預覽中的名單名稱為準。'
+    : '未新增「學生名稱」欄位時，學生名稱會存到處理事項。負責人以預覽中的名單名稱為準。');note.className='sync';
   const feedback=element('p');feedback.className='paste-feedback';feedback.setAttribute('role','status');
   const preview=element('div');preview.className='paste-preview';preview.hidden=true;
   const submit=submitButton('匯入');submit.disabled=true;
@@ -224,8 +290,24 @@ function pasteExcel(){
 }
 $('paste-excel').onclick=pasteExcel;
 
-function arrangeColumns(){
-  const columns=board.columns, initial=columns.map(col=>col.id), order=[...initial], list=element('ol');list.className='column-list';
+function arrangeColumns(draft=[]){
+  if(role!=='owner')return;
+  const columns=board.columns, initial=columns.map(col=>col.id);
+  const order=[...draft.filter(id=>initial.includes(id)),...initial.filter(id=>!draft.includes(id))];
+  const list=element('ol'), selected=new Set();list.className='column-list';
+  const remove=button('刪除所選',()=>{
+    if(!selected.size||dialogBusy)return;
+    if(!confirm('刪除所選 '+selected.size+' 個欄位及其中的內容？'))return;
+    void runDialogAction(async()=>{
+      await save({type:'delete-columns',columns:[...selected]});
+      arrangeColumns(order);
+    });
+  });
+  remove.className='danger-action';
+  function updateRemove(){
+    remove.disabled=!selected.size;
+    remove.textContent=selected.size?'刪除 '+selected.size+' 欄':'刪除所選';
+  }
   function move(id,target){
     const start=order.indexOf(id);
     if(start<0||target<0||target>=order.length||start===target)return;
@@ -256,23 +338,26 @@ function arrangeColumns(){
       const up=button('上移：'+col.name,()=>move(id,index-1),'up'), down=button('下移：'+col.name,()=>move(id,index+1),'down');
       up.disabled=index===0;down.disabled=index===order.length-1;actions.append(up,down);
       if(!Object.hasOwn(FIXED_COLUMNS,id)){
-        actions.append(button('重新命名：'+col.name,()=>editText('重新命名','欄位名稱',col.name,40,name=>save({type:'rename-column',column:id,expected:col.name,name})),'edit'),
-          button('刪除欄位：'+col.name,async ()=>{
-            if(!confirm('刪除「'+col.name+'」欄位及其中內容？'))return;
-            try{await save({type:'delete-column',column:id});arrangeColumns();}
-            catch(error){$('dialog-error').hidden=false;$('dialog-error').textContent=error.message;}
-          },'trash'));
+        const check=element('input');check.type='checkbox';check.className='select-column';check.checked=selected.has(id);
+        check.setAttribute('aria-label','選取刪除：'+col.name);
+        check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);updateRemove();};
+        const target=element('label');target.className='column-check';target.append(check);
+        actions.append(button('重新命名：'+col.name,()=>editText('重新命名','欄位名稱',col.name,40,name=>save({type:'rename-column',column:id,expected:col.name,name})),'edit'),target);
       }
       line.append(grip,name,actions);return line;
     }));
   }
   drawOrder();
-  showDialog('欄位順序',list,[button('取消',()=>dialog.close()),submitButton('儲存順序')],async()=>{
+  updateRemove();
+  const actions=[button('取消',()=>dialog.close())];
+  if(columns.some(col=>!Object.hasOwn(FIXED_COLUMNS,col.id)))actions.push(remove);
+  actions.push(submitButton('儲存順序'));
+  showDialog('欄位順序',list,actions,async()=>{
     if(initial.join('|')!==order.join('|'))await save({type:'order-columns',expected:initial,order});
     dialog.close();
   });
 }
-$('column-order').onclick=arrangeColumns;
+$('column-order').onclick=()=>arrangeColumns();
 
 function shareDialog(){
   const link=element('input');link.type='url';link.readOnly=true;link.value=shareUrl;
@@ -302,7 +387,11 @@ async function enter(){
   const invite=new URLSearchParams(location.hash.slice(1)).get('access');
   if(invite){
     joining=true;
-    history.replaceState(null,'',location.pathname+location.search);
+    sharedView=true;
+    if(dialog.open)dialog.close();
+    setAccessError('連線中…');
+    const params=new URLSearchParams(location.search);params.set('share','1');
+    history.replaceState(null,'',location.pathname+'?'+params);
     try{await api('',{action:'join',token:invite});}
     catch(error){setAccessError(error.message);return;}
     finally{joining=false;}

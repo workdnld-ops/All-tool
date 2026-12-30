@@ -53,7 +53,7 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
   const url=new URL(request.url);
   if (!['GET','POST'].includes(request.method)) return json({error:'method'},405);
   if (request.method==='POST' && request.headers.get('Origin')!==url.origin) return json({error:'origin'},403);
-  const owner=await hasSession(request,env), token=cookieToken(request);
+  const owner=url.searchParams.get('share')!=='1'&&await hasSession(request,env), token=cookieToken(request);
   if (request.method==='GET' && !owner && !tokenValid(token)) return json({error:'invite'},401);
   if (!env.MEMBER_TRACKING_DB) return json({error:'庶務追蹤尚未連線'},503);
   const db=env.MEMBER_TRACKING_DB;
@@ -76,7 +76,7 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
       if (!current) await initialize(db);
       const token=body.action==='share'?hex(crypto.getRandomValues(new Uint8Array(32))):null;
       await db.prepare('UPDATE office_tracker SET invite_hash = ? WHERE id = 1').bind(token?await digest(token):null).run();
-      return json({sharing:Boolean(token),url:token?url.origin+OFFICE_PATH+'#access='+token:null});
+      return json({sharing:Boolean(token),url:token?url.origin+OFFICE_PATH+'?share=1#access='+token:null});
     }
     if (body.action!=='change') return json({error:'無效操作'},400);
     const command=body.command;

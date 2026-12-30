@@ -2,6 +2,10 @@ export const FIXED_COLUMNS = Object.freeze({title:'處理事項',assignee:'負�
 export const ROW_LIMIT = 500;
 export const COLUMN_LIMIT = 20;
 export const PASTE_LIMIT = 60000;
+export const MIN_COLUMN_WIDTH = 96;
+export const MAX_COLUMN_WIDTH = 640;
+const defaultWidths={title:236,assignee:144,status:120,notes:236};
+export const columnWidth = column => column.width ?? defaultWidths[column.id] ?? 160;
 export const emptyBoard = () => ({columns:Object.entries(FIXED_COLUMNS).map(([id,name])=>({id,name})),rows:[]});
 const staffIdValid = id => typeof id==='string' && /^[a-z0-9\u4e00-\u9fa5-]{1,180}$/.test(id);
 const text = (value,max) => {
@@ -27,6 +31,10 @@ export function cellValue(row,column) {
 }
 
 export const columnSignature = columns => JSON.stringify(columns.map(({id,name})=>[id,name]));
+export const studentColumnId = columns => columns.find(column=>column.name.normalize('NFKC')==='學生名稱')?.id;
+export const rowLabel = (row,columns) => row.values.title || row.values[studentColumnId(columns)] || '未命名事項';
+const hasItem = (values,student) => Boolean(values.title||(student&&values[student]));
+const itemRequired = student => student?'處理事項或學生名稱至少填一欄':'處理事項不能空白';
 
 function readMarkdownRows(input) {
   const lines=input.split('\n').map((text,index)=>({text:text.trim(),line:index+1})).filter(({text})=>text);
@@ -91,10 +99,11 @@ export function previewExcelPaste(source,columns,roster) {
   const worksheet=readExcelRows(source);
   if(!worksheet.length)throw new Error('請先貼上 Excel 資料');
   const names=new Map(columns.map(col=>[col.name.normalize('NFKC'),col.id]));
+  const student=studentColumnId(columns);
   const header=worksheet[0].cells.map(cell=>cell.normalize('NFKC').trim());
   while(header.at(-1)==='')header.pop();
   const studentHeader=!header.includes(FIXED_COLUMNS.title)&&header.includes('學生名稱');
-  if(studentHeader)names.set('學生名稱','title');
+  if(studentHeader&&!student)names.set('學生名稱','title');
   const hasHeader=header.includes(FIXED_COLUMNS.title)||studentHeader;
   if(!hasHeader&&header.length>1&&header.every(name=>names.has(name)))throw new Error('Excel 欄名需要包含「處理事項」或「學生名稱」');
   let mapping;
@@ -114,7 +123,7 @@ export function previewExcelPaste(source,columns,roster) {
     try {
       if(cells.slice(mapping.length).some(cell=>cell.trim()))throw new Error('資料欄數超過目前表格');
       const values=Object.fromEntries(mapping.map((id,index)=>[id,text(cells[index]??'',id==='title'?180:1500)]));
-      if(!values.title)throw new Error('處理事項不能空白');
+      if(!hasItem(values,student))throw new Error(itemRequired(student));
       if(values.assignee)values.assignee=matchAssignee(values.assignee,roster);
       const status=normalizedText(values.status??'');
       if(['已完成','完成','是','done','true','1','✓','✅'].includes(status))values.status='done';
@@ -131,6 +140,7 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
   const next=structuredClone(board);
   const row=next.rows.find(item=>item.id===command.row);
   const column=next.columns.find(item=>item.id===command.column);
+  const student=studentColumnId(next.columns);
   const namedColumn = () => {
     const name=text(command.name,40);
     if (!name || next.columns.some(item=>item.name===name&&(command.type!=='rename-column'||item.id!==command.column))) throw new Error('欄位名稱不能空白或重複');
@@ -148,7 +158,8 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
     const inserted=command.rows.map((item,index)=>{
       if (!item || typeof item!=='object' || Array.isArray(item) || Object.keys(item).some(id=>!ids.has(id))) throw new Error('貼上欄位格式不正確');
       const values=Object.fromEntries(Object.entries(item).map(([id,value])=>[id,text(value,id==='title'?180:1500)]));
-      if (!values.title || !['pending','done'].includes(values.status)) throw new Error('處理事項或完成狀態不正確');
+      if (!hasItem(values,student)) throw new Error(itemRequired(student));
+      if (!['pending','done'].includes(values.status)) throw new Error('完成狀態不正確');
       const person=values.assignee ? roster.find(item=>item.id===values.assignee) : null;
       if (values.assignee && !person) throw new Error('負責人已不在名單，請重新貼上');
       return {id:newId+'-'+index,values,assigneeName:person?.name||''};
@@ -162,7 +173,7 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
     const previous=cellValue(row,column.id);
     const value=text(command.value,column.id==='title'?180:1500);
     if (previous!==command.expected && previous!==value) throw new BoardConflict('此欄已被其他同仁修改，請確認後再編輯');
-    if (column.id==='title' && !value) throw new Error('處理事項不能空白');
+    if ((column.id==='title'||column.id===student)&&!hasItem({...row.values,[column.id]:value},student)) throw new Error(itemRequired(student));
     if (column.id==='status' && !['pending','done'].includes(value)) throw new Error('完成狀態無效');
     if (column.id==='assignee' && value!==previous) {
       const person=roster.find(item=>item.id===value);
@@ -173,16 +184,25 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
   } else if (command.type==='add-column') {
     if (next.columns.length>=COLUMN_LIMIT) throw new Error('已達欄位數量上限');
     next.columns.push({id:newId,name:namedColumn()});
-  } else if (command.type==='rename-column' || command.type==='delete-column') {
+  } else if (command.type==='resize-column') {
+    if (!column) throw new BoardConflict('此欄位已刪除');
+    const width=command.width;
+    if (!Number.isInteger(width)||width<MIN_COLUMN_WIDTH||width>MAX_COLUMN_WIDTH) throw new Error('欄位寬度超出範圍');
+    if (columnWidth(column)!==command.expected&&columnWidth(column)!==width) throw new BoardConflict('欄寬已被修改，請重新調整');
+    column.width=width;
+  } else if (command.type==='rename-column') {
     if (!column) throw new BoardConflict('此欄位已刪除');
     if (Object.hasOwn(FIXED_COLUMNS,column.id)) throw new Error('固定欄位只能調整順序');
-    if (command.type==='rename-column') {
-      if (column.name!==command.expected) throw new BoardConflict('欄位名稱已被修改，請重新開啟設定');
-      column.name=namedColumn();
-    } else {
-      next.columns=next.columns.filter(item=>item.id!==column.id);
-      for (const item of next.rows) delete item.values[column.id];
-    }
+    if (column.name!==command.expected) throw new BoardConflict('欄位名稱已被修改，請重新開啟設定');
+    column.name=namedColumn();
+  } else if (command.type==='delete-columns' || command.type==='delete-column') {
+    const ids=command.type==='delete-column'?[command.column]:command.columns;
+    if (!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length) throw new Error('請選擇有效的欄位');
+    if (ids.some(id=>Object.hasOwn(FIXED_COLUMNS,id))) throw new Error('固定欄位只能調整順序或寬度');
+    if (ids.some(id=>!next.columns.some(item=>item.id===id))) throw new BoardConflict('有欄位已被刪除，請重新開啟設定');
+    const removed=new Set(ids);
+    next.columns=next.columns.filter(item=>!removed.has(item.id));
+    for (const item of next.rows) for (const id of ids) delete item.values[id];
   } else if (command.type==='order-columns') {
     const ids=next.columns.map(item=>item.id);
     if (!Array.isArray(command.expected) || ids.join('|')!==command.expected.join('|')) throw new BoardConflict('欄位已更新，請重新排序');
