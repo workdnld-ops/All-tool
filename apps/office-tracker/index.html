@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f3f6f5">
   <title>庶務追蹤</title>
   <link rel="icon" href="/assets/toolbox-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=1">
+  <link rel="stylesheet" href="./styles.css?v=2">
 </head>
 <body>
   <main class="shell">
@@ -23,9 +23,10 @@
       <div class="toolbar board-tools">
         <div class="counts" id="counts"></div>
         <button class="icon-button" id="refresh" type="button" title="重新整理" aria-label="重新整理" data-icon="refresh"></button>
-        <button id="column-order" type="button"><span data-icon="columns"></span>欄位順序</button>
-        <button id="add-column" type="button"><span data-icon="plus"></span>新增欄位</button>
-        <button id="add-row" class="primary" type="button"><span data-icon="plus"></span>新增事項</button>
+        <button id="column-order" type="button" data-owner hidden><span data-icon="columns"></span>欄位順序</button>
+        <button id="add-column" type="button" data-owner hidden><span data-icon="plus"></span>新增欄位</button>
+        <button id="paste-excel" type="button" data-owner hidden><span data-icon="clipboard"></span>貼上 Excel</button>
+        <button id="add-row" class="primary" type="button" data-owner hidden><span data-icon="plus"></span>新增事項</button>
       </div>
       <div class="sheet" tabindex="0" aria-label="庶務追蹤表格">
         <table><thead id="head"></thead><tbody id="rows"></tbody></table>
@@ -42,6 +43,6 @@
       <div id="dialog-actions" class="toolbar"></div>
     </form>
   </dialog>
-  <script type="module" src="./app.mjs?v=1"></script>
+  <script type="module" src="./app.mjs?v=2"></script>
 </body>
 </html>

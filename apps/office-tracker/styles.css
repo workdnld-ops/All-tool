@@ -31,7 +31,8 @@ td[data-column="title"]{min-width:180px;width:29%}
 td[data-column="notes"]{min-width:180px;width:22%}
 td[data-column="assignee"]{min-width:120px;width:15%}
 td[data-column="status"]{min-width:106px;width:12%}
-thead th:last-child,tbody td:last-child{border-right:0;min-width:48px;width:48px;text-align:center}
+thead th:last-child,tbody td:last-child{border-right:0}
+.row-actions{min-width:48px;width:48px;text-align:center}
 tbody tr:last-child td{border-bottom:0}
 td.empty{text-align:center!important;padding:20px;color:var(--muted)}
 .cell{width:100%;display:block;min-height:37px;border:1px solid transparent;border-radius:5px;background:transparent;padding:6px;color:var(--ink);line-height:1.25;font-size:16px}
@@ -47,6 +48,11 @@ dialog form{padding:12px;display:grid;gap:10px}
 dialog header{display:flex;align-items:center;justify-content:space-between;gap:6px}
 dialog label{display:grid;gap:5px;font-size:.86rem;color:var(--muted)}
 dialog input{min-height:42px;width:100%;padding:7px;border:1px solid var(--line);border-radius:6px;font-size:16px}
+.paste-form{display:grid;gap:5px}
+.paste-form textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font-size:16px;resize:vertical;max-height:32dvh}
+.paste-feedback{font-size:.84rem;overflow-wrap:anywhere}
+.paste-preview{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.paste-preview th,.paste-preview td{min-width:90px;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}
 .column-list{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 .column-line{display:grid;grid-template-columns:38px minmax(0,1fr) auto;align-items:center;gap:5px;border:1px solid var(--line);border-radius:6px;padding:3px}
 .column-line.drop-target{border-color:var(--blue);background:var(--ice)}

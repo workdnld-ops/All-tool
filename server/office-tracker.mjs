@@ -8,6 +8,7 @@ const rosterUrl='https://money-card-6bf98-default-rtdb.firebaseio.com/users/sing
 const schema=`CREATE TABLE IF NOT EXISTS office_tracker (
   id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, payload TEXT NOT NULL, invite_hash TEXT
 )`;
+const maxRequestBytes=400000;
 const noStore={'Cache-Control':'private, no-store','CDN-Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff',Vary:'Cookie'};
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{...noStore,...headers}});
 const tokenValid=token=>typeof token==='string'&&/^[a-f0-9]{64}$/.test(token);
@@ -30,7 +31,7 @@ async function getRoster(fetcher) {
   return cleaningRoster(await response.json());
 }
 async function readInput(request) {
-  if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||'') || Number(request.headers.get('Content-Length'))>8192) return null;
+  if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')||'') || Number(request.headers.get('Content-Length'))>maxRequestBytes) return null;
   const reader=request.body?.getReader();
   if (!reader) return null;
   const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -40,7 +41,7 @@ async function readInput(request) {
       const {done,value}=await reader.read();
       if (done) break;
       size+=value.length;
-      if (size>8192) { await reader.cancel(); return null; }
+      if (size>maxRequestBytes) { await reader.cancel(); return null; }
       data+=decoder.decode(value,{stream:true});
     }
     return JSON.parse(data+decoder.decode());
@@ -78,9 +79,12 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
       return json({sharing:Boolean(token),url:token?url.origin+OFFICE_PATH+'#access='+token:null});
     }
     if (body.action!=='change') return json({error:'無效操作'},400);
-    if (!current) { await initialize(db); current=await getRow(db); }
     const command=body.command;
-    const roster=command?.type==='cell'&&command.column==='assignee'&&command.value?await getRoster(fetcher):[];
+    if (!owner && command?.type!=='cell') return json({error:'同仁只能編輯現有儲存格'},403);
+    if (!current) { await initialize(db); current=await getRow(db); }
+    const needsRoster=command?.type==='cell'&&command.column==='assignee'&&command.value
+      || command?.type==='paste-rows'&&Array.isArray(command.rows)&&command.rows.some(row=>row?.assignee);
+    const roster=needsRoster?await getRoster(fetcher):[];
     const newId='field-'+crypto.randomUUID();
     for (let attempt=0;attempt<3;attempt++) {
       if (!owner && guestHash!==current.invite_hash) return json({error:'邀請連結已撤銷'},401);

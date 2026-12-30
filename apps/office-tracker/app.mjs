@@ -1,10 +1,11 @@
-import { FIXED_COLUMNS, cellValue, emptyBoard } from './model.mjs?v=1';
+import { FIXED_COLUMNS, ROW_LIMIT, cellValue, columnSignature, emptyBoard, previewExcelPaste } from './model.mjs?v=2';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), form=$('form'), grid=$('rows');
 const paths={
   refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 7 3l2 2M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-7-3l-2-2m0 5v-5h5"/>',
   columns:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>',
+  clipboard:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2m0 7h8m-8 5h5"/>',
   plus:'<path d="M12 5v14M5 12h14"/>', close:'<path d="m18 6-12 12M6 6l12 12"/>',
   grip:'<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
   up:'<path d="m18 15-6-6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
@@ -40,11 +41,12 @@ function setAccessError(message){
 }
 function apply(data){
   if(data.version<version)return;
-  const changed=data.version!==version;
+  const changed=data.version!==version || Boolean(data.role&&role!==data.role);
   version=data.version;board=data.board;
   if(data.role)role=data.role;
   if(typeof data.sharing==='boolean')sharing=data.sharing;
   $('toolbox').hidden=$('share').hidden=role!=='owner';
+  document.querySelectorAll('[data-owner]').forEach(control=>{control.hidden=role!=='owner';});
   $('board').hidden=false;$('access').hidden=true;
   if(changed)draw();
 }
@@ -69,6 +71,7 @@ async function refreshRoster(force=false){
   return rosterTask;
 }
 function save(command){
+  if(role!=='owner'&&command.type!=='cell')return Promise.reject(new Error('同仁只能編輯現有儲存格'));
   queued++;
   setStatus('儲存中…');
   const request=work.then(()=>api('',{action:'change',command})).then(data=>{
@@ -125,18 +128,22 @@ function draw(){
   needsRender=false;
   const heading=element('tr');
   for(const column of board.columns){const cell=element('th',column.name);cell.scope='col';heading.append(cell);}
-  const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','操作');heading.append(actions);
+  const owner=role==='owner';
+  if(owner){const actions=element('th','');actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');heading.append(actions);}
   $('head').replaceChildren(heading);
   const rows=board.rows.map(row=>{
     const line=element('tr');line.dataset.row=row.id;
     line.append(...board.columns.map(col=>makeCell(row,col)));
-    const action=element('td');
-    action.append(button('刪除：'+row.values.title,()=>{
-      if(confirm('確定刪除「'+row.values.title+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
-    },'trash'));
-    line.append(action);return line;
+    if(owner){
+      const action=element('td');action.className='row-actions';
+      action.append(button('刪除：'+row.values.title,()=>{
+        if(confirm('確定刪除「'+row.values.title+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
+      },'trash'));
+      line.append(action);
+    }
+    return line;
   });
-  if(!rows.length){const row=element('tr'),empty=element('td','目前沒有處理事項');empty.className='empty';empty.colSpan=board.columns.length+1;row.append(empty);rows.push(row);}
+  if(!rows.length){const row=element('tr'),empty=element('td','目前沒有處理事項');empty.className='empty';empty.colSpan=board.columns.length+Number(owner);row.append(empty);rows.push(row);}
   grid.replaceChildren(...rows);
 }
 grid.addEventListener('focusout',()=>queueMicrotask(()=>{if(needsRender)draw();}));
@@ -168,6 +175,53 @@ $('close').onclick=()=>dialog.close();
 $('add-row').onclick=()=>editText('新增事項','處理事項','',180,title=>save({type:'add-row',title}));
 $('add-column').onclick=()=>editText('新增欄位','欄位名稱','',40,name=>save({type:'add-column',name}));
 $('refresh').onclick=()=>{void refresh();void refreshRoster(true);};
+
+function pasteExcel(){
+  if(role!=='owner')return;
+  const columns=board.columns, expected=columnSignature(columns);
+  const source=element('textarea');source.name='excel';source.rows=5;source.placeholder='在這裡貼上 Excel 資料';
+  const content=element('div');content.className='paste-form';
+  const note=element('p','可貼一欄事項或多欄資料。第一列有欄名時按名稱對應；沒有欄名時按表格順序對應。');note.className='sync';
+  const feedback=element('p');feedback.className='paste-feedback';feedback.setAttribute('role','status');
+  const preview=element('div');preview.className='paste-preview';preview.hidden=true;
+  const submit=submitButton('匯入');submit.disabled=true;
+  content.append(fieldLabel('Excel 資料',source),note,feedback,preview);
+
+  function validate(value){
+    const draft=previewExcelPaste(value,columns,people);
+    if(draft.rows.length+board.rows.length>ROW_LIMIT)throw new Error('超過可新增的筆數，請縮小貼上範圍');
+    return draft;
+  }
+  function drawPreview(){
+    preview.replaceChildren();preview.hidden=true;submit.disabled=true;feedback.textContent='';feedback.classList.remove('error');
+    if(!source.value.trim())return;
+    try{
+      const {rows,mapping}=validate(source.value);
+      const table=element('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+      for(const id of mapping){const cell=element('th',columns.find(col=>col.id===id).name);cell.scope='col';head.append(cell);}
+      for(const values of rows.slice(0,5)){
+        const row=body.insertRow();
+        for(const id of mapping){
+          const value=id==='status'?(values.status==='done'?'已完成':'待處理')
+            :id==='assignee'?(people.find(person=>person.id===values.assignee)?.name??'未分配'):(values[id]??'');
+          row.insertCell().textContent=value;
+        }
+      }
+      preview.append(table);preview.hidden=false;
+      feedback.textContent=rows.length>5?`共 ${rows.length} 筆，預覽前 5 筆`:`共 ${rows.length} 筆`;
+      submit.textContent=`匯入 ${rows.length} 筆`;submit.disabled=false;
+    }catch(error){feedback.textContent=error.message;feedback.classList.add('error');}
+  }
+  showDialog('貼上 Excel',content,[button('取消',()=>dialog.close()),submit],async data=>{
+    const {rows}=validate(data.get('excel'));
+    await save({type:'paste-rows',expected,rows});
+    dialog.close();setStatus(`已匯入 ${rows.length} 筆事項`);
+  });
+  source.addEventListener('input',drawPreview);
+  source.focus();
+  void refreshRoster().then(()=>{if(source.isConnected&&dialog.open&&!dialogBusy)drawPreview();});
+}
+$('paste-excel').onclick=pasteExcel;
 
 function arrangeColumns(){
   const columns=board.columns, initial=columns.map(col=>col.id), order=[...initial], list=element('ol');list.className='column-list';

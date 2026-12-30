@@ -1,6 +1,7 @@
 export const FIXED_COLUMNS = Object.freeze({title:'處理事項',assignee:'負責人',status:'是否完成',notes:'備註'});
 export const ROW_LIMIT = 500;
 export const COLUMN_LIMIT = 20;
+export const PASTE_LIMIT = 60000;
 export const emptyBoard = () => ({columns:Object.entries(FIXED_COLUMNS).map(([id,name])=>({id,name})),rows:[]});
 const staffIdValid = id => typeof id==='string' && /^[a-z0-9\u4e00-\u9fa5-]{1,180}$/.test(id);
 const text = (value,max) => {
@@ -25,6 +26,79 @@ export function cellValue(row,column) {
   return column==='status' ? (row.values.status || 'pending') : (row.values[column] ?? '');
 }
 
+export const columnSignature = columns => JSON.stringify(columns.map(({id,name})=>[id,name]));
+
+function readExcelRows(source) {
+  if (typeof source!=='string' || source.length>PASTE_LIMIT) throw new Error('貼上內容過長，請分批貼上');
+  const input=source.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+  const rows=[];
+  let row=[],value='',quoted=false,closed=false;
+  function field(){row.push(value);value='';closed=false;}
+  for(let i=0;i<input.length;i++){
+    const c=input[i];
+    if(quoted){
+      if(c==='"'&&input[i+1]==='"'){value+='"';i++;}
+      else if(c==='"'){quoted=false;closed=true;}
+      else value+=c;
+    }else if(c==='\t')field();
+    else if(c==='\n'){field();rows.push(row);row=[];}
+    else if(closed){if(c!==' ')throw new Error('儲存格引號格式不正確');}
+    else if(c==='"'&&!value)quoted=true;
+    else value+=c;
+  }
+  if(quoted)throw new Error('貼上內容有未結束的儲存格引號');
+  field();rows.push(row);
+  return rows.map((cells,index)=>({cells,line:index+1})).filter(({cells})=>cells.some(cell=>cell.trim()));
+}
+
+export function previewExcelPaste(source,columns,roster) {
+  const worksheet=readExcelRows(source);
+  if(!worksheet.length)throw new Error('請先貼上 Excel 資料');
+  const names=new Map(columns.map(col=>[col.name,col.id]));
+  const header=[...worksheet[0].cells.map(cell=>cell.trim())];
+  while(header.at(-1)==='')header.pop();
+  const hasHeader=header.includes(FIXED_COLUMNS.title);
+  if(!hasHeader&&header.length>1&&header.every(name=>names.has(name)))throw new Error('Excel 欄名需要包含「處理事項」');
+  let mapping;
+  if(hasHeader){
+    mapping=header.map(name=>{
+      if(!names.has(name))throw new Error('找不到欄名「'+name+'」');
+      return names.get(name);
+    });
+    if(new Set(mapping).size!==mapping.length)throw new Error('Excel 欄名不可重複');
+    worksheet.shift();
+  }else if(worksheet.every(({cells})=>cells.slice(1).every(cell=>!cell.trim()))){
+    mapping=['title'];
+  }else mapping=columns.map(col=>col.id);
+  if(!worksheet.length)throw new Error('只貼上了欄名，沒有事項');
+  if(worksheet.length>ROW_LIMIT)throw new Error('貼上筆數超過上限');
+  const normalize=value=>value.normalize('NFKC').trim().toLocaleLowerCase('zh-TW');
+  const rows=worksheet.map(({cells,line})=>{
+    try {
+      if(cells.slice(mapping.length).some(cell=>cell.trim()))throw new Error('資料欄數超過目前表格');
+      const values=Object.fromEntries(mapping.map((id,index)=>[id,text(cells[index]??'',id==='title'?180:1500)]));
+      if(!values.title)throw new Error('處理事項不能空白');
+      if(values.assignee){
+        const name=normalize(values.assignee);
+        if(name==='未分配')values.assignee='';
+        else {
+          const matches=roster.filter(person=>normalize(person.name)===name);
+          if(matches.length>1)throw new Error('名單有重複的負責人「'+values.assignee+'」');
+          const person=matches[0]??roster.find(person=>person.id===values.assignee);
+          if(!person)throw new Error('找不到負責人「'+values.assignee+'」');
+          values.assignee=person.id;
+        }
+      }
+      const status=normalize(values.status??'');
+      if(['已完成','完成','是','done','true','1','✓','✅'].includes(status))values.status='done';
+      else if(['待處理','未完成','否','pending','false','0',''].includes(status))values.status='pending';
+      else throw new Error('無法辨識完成狀態「'+values.status+'」');
+      return values;
+    } catch(error){throw new Error('第 '+line+' 列：'+error.message);}
+  });
+  return {rows,mapping};
+}
+
 export function changeBoard(board,command,{roster=[],newId}={}) {
   if (!command || typeof command.type!=='string') throw new Error('無效操作');
   const next=structuredClone(board);
@@ -40,6 +114,19 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
     const title=text(command.title,180);
     if (!title) throw new Error('請填寫處理事項');
     next.rows.unshift({id:newId,values:{title,status:'pending'},assigneeName:''});
+  } else if (command.type==='paste-rows') {
+    if (command.expected!==columnSignature(next.columns)) throw new BoardConflict('欄位已變更，請關閉後重新貼上');
+    if (!Array.isArray(command.rows) || !command.rows.length || command.rows.length+next.rows.length>ROW_LIMIT) throw new Error('新增筆數超過上限或沒有資料');
+    const ids=new Set(next.columns.map(item=>item.id));
+    const inserted=command.rows.map((item,index)=>{
+      if (!item || typeof item!=='object' || Array.isArray(item) || Object.keys(item).some(id=>!ids.has(id))) throw new Error('貼上欄位格式不正確');
+      const values=Object.fromEntries(Object.entries(item).map(([id,value])=>[id,text(value,id==='title'?180:1500)]));
+      if (!values.title || !['pending','done'].includes(values.status)) throw new Error('處理事項或完成狀態不正確');
+      const person=values.assignee ? roster.find(item=>item.id===values.assignee) : null;
+      if (values.assignee && !person) throw new Error('負責人已不在名單，請重新貼上');
+      return {id:newId+'-'+index,values,assigneeName:person?.name||''};
+    });
+    next.rows.unshift(...inserted);
   } else if (command.type==='delete-row') {
     if (!row) throw new BoardConflict('此事項已刪除');
     next.rows=next.rows.filter(item=>item.id!==row.id);

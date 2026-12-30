@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import { BoardConflict, changeBoard, cleaningRoster, emptyBoard } from '../apps/office-tracker/model.mjs';
+import { BoardConflict, changeBoard, cleaningRoster, columnSignature, emptyBoard, previewExcelPaste } from '../apps/office-tracker/model.mjs';
 import { issueSession } from '../server/toolbox-auth.mjs';
 import { handleOfficeTracker, OFFICE_PATH } from '../server/office-tracker.mjs';
 import { onRequest } from '../functions/_middleware.js';
@@ -20,6 +20,22 @@ test('office rows keep values by stable column ID when any column moves, and rej
   assert.throws(()=>changeBoard(reordered,{type:'cell',row:'row-1',column:'col-1',expected:'',value:'Wrong'}),BoardConflict);
   assert.throws(()=>changeBoard(reordered,{type:'delete-column',column:'title'}));
   assert.deepEqual(initial,emptyBoard());
+});
+
+test('Excel paste supports column headers, quotes, multiline notes, and one-column lists after reordering',()=>{
+  const columns=[...emptyBoard().columns.reverse(),{id:'extra',name:'分店'}], roster=cleaningRoster(names);
+  const excel='\uFEFF分店\t處理事項\t備註\t是否完成\t負責人\r\n內湖\t工作一\t"第一行\r\n第二行\t含有""引號"""\t已完成\tTEST CREW\r\n瑞光\t工作二\t\t\t\r\n';
+  const paste=previewExcelPaste(excel,columns,roster);
+  assert.deepEqual(paste.rows,[
+    {extra:'內湖',title:'工作一',notes:'第一行\n第二行\t含有"引號"',status:'done',assignee:'測試同仁'},
+    {extra:'瑞光',title:'工作二',notes:'',status:'pending',assignee:''},
+  ]);
+  assert.equal(previewExcelPaste('備註文本\t待處理\tSecond\t事項\t內湖',columns,roster).rows[0].title,'事項');
+  assert.deepEqual(previewExcelPaste('事項一\n\n事項二',columns,roster).rows,[{title:'事項一',status:'pending'},{title:'事項二',status:'pending'}]);
+  assert.throws(()=>previewExcelPaste('處理事項\t負責人\n工作\tInactive',columns,roster),/第 2 列.*負責人/);
+  assert.throws(()=>previewExcelPaste('處理事項\t未知\n工作\t資料',columns,roster),/找不到欄名/);
+  assert.throws(()=>previewExcelPaste('處理事項\t是否完成\n工作\t不明',columns,roster),/完成狀態/);
+  assert.throws(()=>previewExcelPaste('處理事項\n"未閉合',columns,roster),/引號/);
 });
 
 async function fixture(t) {
@@ -55,6 +71,9 @@ test('sharing links have access only to the office tracker and revocation blocks
   assert.match(joined.headers.get('Cache-Control'),/no-store/);
   const guest=cookie.split(';')[0];
   assert.equal((await request(guest,{action:'share'})).status,403);
+  for (const type of ['add-row','delete-row','add-column','rename-column','delete-column','order-columns','paste-rows']) {
+    assert.equal((await request(guest,{action:'change',command:{type}})).status,403,type);
+  }
   assert.equal((await (await request(guest)).json()).role,'guest');
   const roster=await (await request(guest,undefined,'?view=roster')).json();
   assert.deepEqual(roster.people,cleaningRoster(names));
@@ -74,7 +93,7 @@ test('two devices edit different cells without replacing each other, and assigne
   const token=new URLSearchParams(new URL(created.url).hash.slice(1)).get('access');
   const guest=(await request('',{action:'join',token})).headers.get('Set-Cookie').split(';')[0];
   const edit=(cookie,command)=>request(cookie,{action:'change',command});
-  const row=(await (await edit(guest,{type:'add-row',title:'Shared work'})).json()).board.rows[0].id;
+  const row=(await (await edit(owner,{type:'add-row',title:'Shared work'})).json()).board.rows[0].id;
   const results=await Promise.all([
     edit(owner,{type:'cell',row,column:'assignee',expected:'',value:'測試同仁'}),
     edit(guest,{type:'cell',row,column:'status',expected:'pending',value:'done'}),
@@ -85,4 +104,23 @@ test('two devices edit different cells without replacing each other, and assigne
   const shared=(await (await request(guest)).json()).board.rows[0];
   assert.deepEqual(shared.values,{title:'Shared work',status:'done',assignee:'測試同仁'});
   assert.equal(shared.assigneeName,'Test Crew');
+});
+
+test('an owner can import multiple rows atomically and preserve previous records',async t=>{
+  const {request,owner,rosterRequests}=await fixture(t);
+  const edit=command=>request(owner,{action:'change',command});
+  await edit({type:'add-row',title:'Existing'});
+  const expected=columnSignature(emptyBoard().columns), rows=[{title:'New 1',status:'done',assignee:'測試同仁'},{title:'New 2',status:'pending'}];
+  const response=await edit({type:'paste-rows',expected,rows});
+  assert.equal(response.status,200);
+  const saved=(await response.json()).board.rows;
+  assert.deepEqual(saved.map(row=>row.values.title),['New 1','New 2','Existing']);
+  assert.equal(saved[0].assigneeName,'Test Crew');
+  assert.equal(new Set(saved.map(row=>row.id)).size,3);
+  assert.equal(await (await edit({type:'paste-rows',expected:'wrong',rows})).status,409);
+  assert.equal(await (await edit({type:'paste-rows',expected,rows:[{title:'Bad',status:'done',assignee:'old'}]})).status,400);
+  assert.deepEqual((await (await request(owner)).json()).board.rows,saved);
+  const reads=rosterRequests();
+  assert.equal((await edit({type:'paste-rows',expected,rows:[{title:'Only title',status:'pending'}]})).status,200);
+  assert.equal(rosterRequests(),reads);
 });
