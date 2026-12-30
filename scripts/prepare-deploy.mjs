@@ -25,6 +25,7 @@ const copyItems = [
   ["apps/acceptance-form", "apps/acceptance-form"],
   ["apps/leave-lottery", "apps/leave-lottery"],
   ["apps/work-assignment", "apps/work-assignment"],
+  ["apps/office-tracker", "apps/office-tracker"],
   ["apps/course-finder", "apps/course-finder"],
   ["apps/price-difference", "apps/price-difference"],
   ["workers", "workers"],

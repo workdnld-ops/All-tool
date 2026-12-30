@@ -1,0 +1,263 @@
+import { FIXED_COLUMNS, cellValue, emptyBoard } from './model.mjs?v=1';
+
+const $=id=>document.getElementById(id);
+const dialog=$('dialog'), form=$('form'), grid=$('rows');
+const paths={
+  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 7 3l2 2M21 3v5h-5m5 4a9 9 0 0 1-9 9 9.75 9.75 0 0 1-7-3l-2-2m0 5v-5h5"/>',
+  columns:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', close:'<path d="m18 6-12 12M6 6l12 12"/>',
+  grip:'<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
+  up:'<path d="m18 15-6-6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
+  trash:'<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/>',
+  edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
+};
+const icon=name=>'<svg viewBox="0 0 24 24" class="icon" aria-hidden="true">'+paths[name]+'</svg>';
+document.querySelectorAll('[data-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.icon);});
+const element=(tag,content='')=>Object.assign(document.createElement(tag),{textContent:content});
+function button(text,action,symbol=''){
+  const control=element('button',symbol?'':text);
+  control.type='button'; control.onclick=action;
+  if(symbol){control.className='icon-button muted-button';control.title=text;control.setAttribute('aria-label',text);control.innerHTML=icon(symbol);}
+  return control;
+}
+
+let board=emptyBoard(), version=-1, role='', sharing=false, people=[], rosterError=false;
+let loadTask=null, rosterTask=null, lastRoster=0, work=Promise.resolve(), queued=0, needsRender=false;
+let dialogAction=null, dialogBusy=false, shareUrl='';
+const setStatus=(message,error=false)=>{$('sync').textContent=message;$('sync').classList.toggle('error',error);};
+async function api(query='',body){
+  const response=await fetch('./api'+query,{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000),...(body?{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+  }:{})});
+  const value=await response.json();
+  if(!response.ok) throw Object.assign(new Error(value.error==='invite'?'請使用有效的庶務追蹤邀請連結。':value.error||'同步失敗'),{status:response.status});
+  return value;
+}
+function setAccessError(message){
+  role='';
+  $('board').hidden=true;$('access').hidden=false;$('access').textContent=message;
+  $('share').hidden=$('toolbox').hidden=true;
+}
+function apply(data){
+  if(data.version<version)return;
+  const changed=data.version!==version;
+  version=data.version;board=data.board;
+  if(data.role)role=data.role;
+  if(typeof data.sharing==='boolean')sharing=data.sharing;
+  $('toolbox').hidden=$('share').hidden=role!=='owner';
+  $('board').hidden=false;$('access').hidden=true;
+  if(changed)draw();
+}
+async function refresh(){
+  if(loadTask || document.hidden || queued)return loadTask;
+  loadTask=api().then(data=>{
+    apply(data);
+    if(!queued)setStatus(rosterError?'上次名單讀取失敗':'已同步');
+  }).catch(error=>{
+    if(error.status===401 || version<0)setAccessError(error.message);
+    else if(!queued)setStatus('無法更新，保留上次讀取的資料。',true);
+  }).finally(()=>{loadTask=null;});
+  return loadTask;
+}
+async function refreshRoster(force=false){
+  if(!role || document.hidden || rosterTask || (!force&&Date.now()-lastRoster<60000))return rosterTask;
+  rosterTask=api('?view=roster').then(data=>{
+    const changed=JSON.stringify(people)!==JSON.stringify(data.people);
+    people=data.people;lastRoster=Date.now();rosterError=false;
+    if(changed)draw();
+  }).catch(()=>{rosterError=true;setStatus('無法讀取打掃安排的同仁名單。',true);}).finally(()=>{rosterTask=null;});
+  return rosterTask;
+}
+function save(command){
+  queued++;
+  setStatus('儲存中…');
+  const request=work.then(()=>api('',{action:'change',command})).then(data=>{
+    apply(data);setStatus('已儲存');
+  }).catch(error=>{
+    if(error.status===401)setAccessError(error.message);
+    else setStatus(error.message,true);
+    throw error;
+  }).finally(()=>{queued--;});
+  work=request.catch(error=>{if(error.status===409)void refresh();});
+  return request;
+}
+function makeCell(row,col){
+  const td=element('td');td.dataset.column=col.id;
+  const previous=cellValue(row,col.id);
+  let field;
+  if(col.id==='status'||col.id==='assignee'){
+    field=element('select');
+    if(col.id==='status'){
+      field.append(new Option('待處理','pending'),new Option('已完成','done'));
+      field.dataset.status=previous;
+    }else{
+      field.append(new Option('未分配',''),...people.map(person=>new Option(person.name,person.id)));
+      if(previous&&!people.some(person=>person.id===previous))field.add(new Option(row.assigneeName||'原負責人',previous));
+    }
+  }else if(col.id==='title'){
+    field=element('input');field.maxLength=180;
+  }else{
+    field=element('textarea');field.rows=1;field.maxLength=1500;
+    if(previous.includes('\n'))field.rows=Math.min(3,previous.split('\n').length);
+  }
+  field.className='cell';field.value=previous;
+  field.setAttribute('aria-label',col.id==='title'?col.name:col.name+'：'+row.values.title);
+  let expected=previous;
+  field.addEventListener('change',()=>{
+    const value=field.value.trim(), original=expected;
+    if(value===original)return;
+    expected=value;
+    if(col.id==='status')field.dataset.status=value;
+    void save({type:'cell',row:row.id,column:col.id,expected:original,value}).catch(()=>{
+      if(expected!==value)return;
+      expected=original;
+      if(field.value.trim()===value)field.value=original;
+      if(col.id==='status')field.dataset.status=original;
+    });
+  });
+  if(field.tagName==='INPUT')field.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)field.blur();});
+  td.append(field);return td;
+}
+function draw(){
+  const done=board.rows.filter(row=>cellValue(row,'status')==='done').length;
+  $('counts').textContent=`${board.rows.length-done} 待處理 · ${done} 已完成`;
+  if(grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
+  needsRender=false;
+  const heading=element('tr');
+  for(const column of board.columns){const cell=element('th',column.name);cell.scope='col';heading.append(cell);}
+  const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','操作');heading.append(actions);
+  $('head').replaceChildren(heading);
+  const rows=board.rows.map(row=>{
+    const line=element('tr');line.dataset.row=row.id;
+    line.append(...board.columns.map(col=>makeCell(row,col)));
+    const action=element('td');
+    action.append(button('刪除：'+row.values.title,()=>{
+      if(confirm('確定刪除「'+row.values.title+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
+    },'trash'));
+    line.append(action);return line;
+  });
+  if(!rows.length){const row=element('tr'),empty=element('td','目前沒有處理事項');empty.className='empty';empty.colSpan=board.columns.length+1;row.append(empty);rows.push(row);}
+  grid.replaceChildren(...rows);
+}
+grid.addEventListener('focusout',()=>queueMicrotask(()=>{if(needsRender)draw();}));
+
+function showDialog(title,content,controls,handler){
+  $('dialog-title').textContent=title;$('dialog-body').replaceChildren(content);$('dialog-actions').replaceChildren(...controls);
+  $('dialog-error').hidden=true;dialogAction=handler;
+  if(!dialog.open)dialog.showModal();
+}
+function submitButton(title){const control=element('button',title);control.type='submit';control.className='primary';return control;}
+function fieldLabel(label,input){const wrapper=element('label',label);wrapper.append(input);return wrapper;}
+function editText(title,label,value,max,handler){
+  const field=element('input');field.name='value';field.value=value;field.maxLength=max;field.required=true;field.autocomplete='off';
+  showDialog(title,fieldLabel(label,field),[button('取消',()=>dialog.close()),submitButton('儲存')],async data=>{await handler(data.get('value'));dialog.close();});
+  field.focus();
+}
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(dialogBusy||!dialogAction)return;
+  dialogBusy=true;$('dialog-error').hidden=true;
+  const data=new FormData(form), controls=[...form.querySelectorAll('button,input')].filter(item=>!item.disabled);
+  controls.forEach(item=>{item.disabled=true;});
+  try{await dialogAction(data);}
+  catch(error){$('dialog-error').hidden=false;$('dialog-error').textContent=error.message;}
+  finally{dialogBusy=false;controls.forEach(item=>{item.disabled=false;});}
+});
+dialog.addEventListener('cancel',event=>{if(dialogBusy)event.preventDefault();});
+$('close').onclick=()=>dialog.close();
+$('add-row').onclick=()=>editText('新增事項','處理事項','',180,title=>save({type:'add-row',title}));
+$('add-column').onclick=()=>editText('新增欄位','欄位名稱','',40,name=>save({type:'add-column',name}));
+$('refresh').onclick=()=>{void refresh();void refreshRoster(true);};
+
+function arrangeColumns(){
+  const columns=board.columns, initial=columns.map(col=>col.id), order=[...initial], list=element('ol');list.className='column-list';
+  function move(id,target){
+    const start=order.indexOf(id);
+    if(start<0||target<0||target>=order.length||start===target)return;
+    order.splice(start,1);order.splice(target,0,id);drawOrder();
+    list.querySelector(`[data-column="${id}"] .drag`)?.focus();
+  }
+  function drawOrder(){
+    list.replaceChildren(...order.map((id,index)=>{
+      const col=columns.find(item=>item.id===id), line=element('li');line.className='column-line';line.dataset.column=id;
+      const grip=button('拖曳排序：'+col.name,null,'grip');grip.classList.add('drag');
+      let pointer, target;
+      const clear=()=>{target?.classList.remove('drop-target');target=null;pointer=null;};
+      grip.onpointerdown=event=>{
+        if(event.button!==0)return;
+        event.preventDefault();pointer=event.pointerId;grip.setPointerCapture(pointer);
+      };
+      grip.onpointermove=event=>{
+        if(event.pointerId!==pointer)return;
+        target?.classList.remove('drop-target');
+        target=document.elementFromPoint(event.clientX,event.clientY)?.closest('.column-line');
+        target?.classList.add('drop-target');
+      };
+      grip.onpointerup=event=>{if(event.pointerId!==pointer)return;const position=order.indexOf(target?.dataset.column);clear();move(id,position);};
+      grip.onpointercancel=clear;
+      grip.onkeydown=event=>{if(['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();move(id,index+(event.key==='ArrowUp'?-1:1));}};
+      const name=element('span',col.name);name.className='column-name';
+      const actions=element('span');actions.className='column-actions';
+      const up=button('上移：'+col.name,()=>move(id,index-1),'up'), down=button('下移：'+col.name,()=>move(id,index+1),'down');
+      up.disabled=index===0;down.disabled=index===order.length-1;actions.append(up,down);
+      if(!Object.hasOwn(FIXED_COLUMNS,id)){
+        actions.append(button('重新命名：'+col.name,()=>editText('重新命名','欄位名稱',col.name,40,name=>save({type:'rename-column',column:id,expected:col.name,name})),'edit'),
+          button('刪除欄位：'+col.name,async ()=>{
+            if(!confirm('刪除「'+col.name+'」欄位及其中內容？'))return;
+            try{await save({type:'delete-column',column:id});arrangeColumns();}
+            catch(error){$('dialog-error').hidden=false;$('dialog-error').textContent=error.message;}
+          },'trash'));
+      }
+      line.append(grip,name,actions);return line;
+    }));
+  }
+  drawOrder();
+  showDialog('欄位順序',list,[button('取消',()=>dialog.close()),submitButton('儲存順序')],async()=>{
+    if(initial.join('|')!==order.join('|'))await save({type:'order-columns',expected:initial,order});
+    dialog.close();
+  });
+}
+$('column-order').onclick=arrangeColumns;
+
+function shareDialog(){
+  const link=element('input');link.type='url';link.readOnly=true;link.value=shareUrl;
+  const content=shareUrl?fieldLabel('同仁專用連結',link):element('p',sharing?'已有可用的分享連結。':'尚未啟用分享。');
+  const actions=[];
+  if(shareUrl)actions.push(button('複製連結',async()=>{
+    try{await navigator.clipboard.writeText(shareUrl);setStatus('已複製分享連結');dialog.close();}
+    catch{link.focus();link.select();}
+  }));
+  if(sharing)actions.push(button('撤銷分享',async()=>{
+    if(!confirm('撤銷後，同仁會失去存取權限。'))return;
+    try{await api('',{action:'revoke'});sharing=false;shareUrl='';shareDialog();}
+    catch(error){$('dialog-error').hidden=false;$('dialog-error').textContent=error.message;}
+  }));
+  actions.push(submitButton(sharing?'重設連結':'產生連結'));
+  showDialog('分享庶務追蹤',content,actions,async()=>{
+    if(sharing&&!confirm('重設後，舊連結會失效。'))return;
+    const data=await api('',{action:'share'});
+    sharing=data.sharing;shareUrl=data.url;shareDialog();
+  });
+}
+$('share').onclick=shareDialog;
+
+let joining=false;
+async function enter(){
+  if(joining)return;
+  const invite=new URLSearchParams(location.hash.slice(1)).get('access');
+  if(invite){
+    joining=true;
+    history.replaceState(null,'',location.pathname+location.search);
+    try{await api('',{action:'join',token:invite});}
+    catch(error){setAccessError(error.message);return;}
+    finally{joining=false;}
+    await loadTask;
+  }
+  await refresh();void refreshRoster();
+}
+window.addEventListener('hashchange',()=>void enter());
+void enter();
+function refreshVisible(){if(!document.hidden&&!joining){void refresh();void refreshRoster();}}
+window.addEventListener('focus',refreshVisible);
+document.addEventListener('visibilitychange',refreshVisible);
+setInterval(refreshVisible,20000);

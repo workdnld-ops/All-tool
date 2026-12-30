@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#f3f6f5">
+  <title>庶務追蹤</title>
+  <link rel="icon" href="/assets/toolbox-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css?v=1">
+</head>
+<body>
+  <main class="shell">
+    <header class="top">
+      <div class="brand"><img src="/assets/toolbox-icon.svg" alt="" width="36" height="36"><h1>庶務追蹤</h1></div>
+      <div class="toolbar">
+        <button id="share" type="button" hidden>分享</button>
+        <a id="toolbox" href="/" class="button" hidden>工具箱</a>
+      </div>
+    </header>
+    <div id="access" class="access" role="status">連線中…</div>
+    <section id="board" aria-label="庶務追蹤表格" hidden>
+      <div class="toolbar board-tools">
+        <div class="counts" id="counts"></div>
+        <button class="icon-button" id="refresh" type="button" title="重新整理" aria-label="重新整理" data-icon="refresh"></button>
+        <button id="column-order" type="button"><span data-icon="columns"></span>欄位順序</button>
+        <button id="add-column" type="button"><span data-icon="plus"></span>新增欄位</button>
+        <button id="add-row" class="primary" type="button"><span data-icon="plus"></span>新增事項</button>
+      </div>
+      <div class="sheet" tabindex="0" aria-label="庶務追蹤表格">
+        <table><thead id="head"></thead><tbody id="rows"></tbody></table>
+      </div>
+      <p id="sync" class="sync" role="status"></p>
+    </section>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <form id="form">
+      <header><h2 id="dialog-title"></h2><button id="close" type="button" title="關閉" aria-label="關閉" class="icon-button" data-icon="close"></button></header>
+      <div id="dialog-body"></div>
+      <p id="dialog-error" class="error" role="alert" hidden></p>
+      <div id="dialog-actions" class="toolbar"></div>
+    </form>
+  </dialog>
+  <script type="module" src="./app.mjs?v=1"></script>
+</body>
+</html>

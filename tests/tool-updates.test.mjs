@@ -108,9 +108,8 @@ test('boxes retain custom order and place secondary and hidden tools without ove
   assert.deepEqual(pages[0].slice(0,2),initial.order);
   assert.deepEqual(pages[1],['price-difference','celebration-calculator','cash-change-planner','leave-lottery']);
   assert.equal(new Set(pages.flat()).size,ids.length);
-  let changed=changePreferences(initial,{type:'move',id:'cash-change-planner',box:0,ids});
+  const changed=changePreferences(initial,{type:'move',id:'cash-change-planner',box:0,ids});
   assert.equal(toolboxPages(ids,changed)[0].at(-1),'cash-change-planner');
-  changed=changePreferences(changed,{type:'move',id:'price-difference',box:0,ids});
   assert.equal(toolboxPages(ids,changed)[0].length,BOX_LIMIT);
   assert.deepEqual(changed.colors,initial.colors);
   assert.throws(()=>changePreferences(changed,{type:'move',id:'leave-lottery',box:0,ids}),/已滿/);
