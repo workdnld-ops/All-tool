@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#f3f6f5">
   <title>庶務追蹤</title>
   <link rel="icon" href="/assets/toolbox-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=3">
+  <link rel="stylesheet" href="./styles.css?v=4">
 </head>
 <body>
   <main class="shell">
@@ -23,6 +23,8 @@
       <div class="toolbar board-tools">
         <div class="counts" id="counts"></div>
         <button class="icon-button" id="refresh" type="button" title="重新整理" aria-label="重新整理" data-icon="refresh"></button>
+        <button id="select-rows" type="button" aria-pressed="false" data-owner hidden>選取列</button>
+        <button id="delete-rows" class="danger-action" type="button" hidden>刪除所選列</button>
         <button id="column-order" type="button" data-owner hidden><span data-icon="columns"></span>欄位順序</button>
         <button id="add-column" type="button" data-owner hidden><span data-icon="plus"></span>新增欄位</button>
         <button id="paste-excel" type="button" data-owner hidden><span data-icon="clipboard"></span>貼上 Excel</button>
@@ -43,6 +45,6 @@
       <div id="dialog-actions" class="toolbar"></div>
     </form>
   </dialog>
-  <script type="module" src="./app.mjs?v=4"></script>
+  <script type="module" src="./app.mjs?v=5"></script>
 </body>
 </html>

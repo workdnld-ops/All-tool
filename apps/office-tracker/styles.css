@@ -36,6 +36,16 @@ th.resizable{padding-right:19px}
 .resizing,.resizing *{cursor:col-resize!important;user-select:none}
 thead th:last-child,tbody td:last-child{border-right:0}
 .row-actions{min-width:48px;width:48px;text-align:center}
+.row-select{display:grid;place-items:center;min-height:38px;cursor:pointer}
+.row-select input{margin:0;width:18px;height:18px;accent-color:var(--green);cursor:pointer}
+#rows tr:has([data-select-row]:checked){background:var(--ice)}
+#tracker-table .row-selection{position:sticky;left:0;z-index:1;background:#f7faf8}
+#tracker-table th.row-selection{z-index:2;background:#e9f0ed}
+#tracker-table tr:has([data-select-row]:checked) .row-selection{background:var(--ice)}
+#select-rows[aria-pressed="true"]{background:var(--mint);color:var(--green);border-color:var(--green)}
+.header-name{display:block;min-height:24px;width:100%;padding:0;border:0;background:none;color:inherit;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.header-name:hover{text-decoration:underline}
+.header-input{display:block;width:100%;min-width:0;padding:1px 3px;border:1px solid var(--green);border-radius:4px;background:white;font-size:16px}
 tbody tr:last-child td{border-bottom:0}
 td.empty{text-align:center!important;padding:20px;color:var(--muted)}
 .cell{width:100%;display:block;min-height:37px;border:1px solid transparent;border-radius:5px;background:transparent;padding:6px;color:var(--ink);line-height:1.25;font-size:16px}
@@ -62,8 +72,6 @@ dialog input{min-height:42px;width:100%;padding:7px;border:1px solid var(--line)
 .column-name{font-size:.9rem;font-weight:650;overflow-wrap:anywhere}
 .column-actions{display:flex;align-items:center;gap:2px}
 .column-actions .icon-button{width:32px;min-height:34px}
-.column-check{width:34px;height:34px;display:grid;place-items:center;cursor:pointer}
-.column-actions .select-column{width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--red);cursor:pointer}
 .danger-action{color:var(--red)}
 .drag{touch-action:none;cursor:grab}
 @media(max-width:560px){.top{align-items:center}.board-tools{justify-content:flex-start}.counts{flex:1 0 100%}.sheet{max-height:calc(100dvh - 176px)}}

@@ -1,4 +1,4 @@
-import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=4';
+import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=5';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), form=$('form'), grid=$('rows'), table=$('tracker-table');
@@ -10,7 +10,6 @@ const paths={
   grip:'<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
   up:'<path d="m18 15-6-6-6 6"/>',down:'<path d="m6 9 6 6 6-6"/>',
   trash:'<path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/>',
-  edit:'<path d="m16 3 5 5L8 21H3v-5Zm-2 2 5 5"/>',
 };
 const icon=name=>'<svg viewBox="0 0 24 24" class="icon" aria-hidden="true">'+paths[name]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(element=>{element.innerHTML=icon(element.dataset.icon);});
@@ -26,6 +25,8 @@ let board=emptyBoard(), version=-1, role='', sharing=false, people=[], rosterErr
 let loadTask=null, rosterTask=null, lastRoster=0, work=Promise.resolve(), queued=0, needsRender=false;
 let dialogAction=null, dialogBusy=false, shareUrl='';
 let sharedView=new URLSearchParams(location.search).get('share')==='1', resizing=false;
+let editingHeader='', selectingRows=false, deletingRows=false;
+const selectedRows=new Set();
 const setStatus=(message,error=false)=>{$('sync').textContent=message;$('sync').classList.toggle('error',error);};
 async function api(query='',body){
   const params=new URLSearchParams(query);
@@ -39,6 +40,7 @@ async function api(query='',body){
 }
 function setAccessError(message){
   role='';
+  editingHeader='';selectingRows=false;selectedRows.clear();
   $('board').hidden=true;$('access').hidden=false;$('access').textContent=message;
   $('share').hidden=$('toolbox').hidden=true;
 }
@@ -169,22 +171,98 @@ function resizeHandle(column,col){
   };
   return handle;
 }
+function renameHeader(column){
+  const name=button(column.name,()=>{
+    if(role!=='owner'||editingHeader||queued)return;
+    editingHeader=column.id;
+    const field=element('input');field.className='header-input';field.type='text';field.autocomplete='off';
+    field.maxLength=40;field.value=column.name;field.setAttribute('aria-label','欄位名稱');
+    function finish(commit,focus){
+      if(editingHeader!==column.id)return;
+      editingHeader='';
+      const value=field.value.trim(),changed=commit&&value!==column.name;
+      field.replaceWith(name);
+      if(focus)name.focus({preventScroll:true});
+      if(changed&&value){
+        name.textContent=value;
+        void save({type:'rename-column',column:column.id,expected:column.name,name:value}).catch(()=>draw());
+      }else{
+        if(changed)setStatus('欄位名稱不能空白',true);
+        if(needsRender)draw();
+      }
+    }
+    field.onblur=()=>finish(true,false);
+    field.onkeydown=event=>{
+      if(event.isComposing||!['Enter','Escape'].includes(event.key))return;
+      event.preventDefault();finish(event.key==='Enter',true);
+    };
+    name.replaceWith(field);field.focus();field.select();
+  });
+  name.className='header-name';name.dataset.rename=column.id;
+  name.title='重新命名：'+column.name;name.setAttribute('aria-label',name.title);
+  return name;
+}
+function rowCheck(label){
+  const target=element('label'), check=element('input');
+  target.className='row-select';check.type='checkbox';check.setAttribute('aria-label',label);target.append(check);
+  return {target,check};
+}
+function updateSelection(){
+  const available=new Set(board.rows.map(row=>row.id));
+  for(const id of selectedRows)if(!available.has(id))selectedRows.delete(id);
+  const active=role==='owner'&&selectingRows;
+  const toggle=$('select-rows'), remove=$('delete-rows');
+  toggle.textContent=active?'取消選取':'選取列';toggle.setAttribute('aria-pressed',String(active));
+  toggle.disabled=deletingRows||(!active&&!available.size);
+  remove.hidden=!active;remove.disabled=deletingRows||!selectedRows.size;
+  remove.textContent=selectedRows.size?'刪除 '+selectedRows.size+' 列':'刪除所選列';
+  for(const check of grid.querySelectorAll('[data-select-row]')){
+    check.checked=selectedRows.has(check.dataset.selectRow);check.disabled=deletingRows;
+  }
+  const all=$('select-all-rows');
+  if(all){
+    all.disabled=deletingRows||!available.size;
+    all.checked=available.size>0&&selectedRows.size===available.size;
+    all.indeterminate=selectedRows.size>0&&!all.checked;
+  }
+}
+$('select-rows').onclick=()=>{
+  if(role!=='owner'||deletingRows)return;
+  selectingRows=!selectingRows;selectedRows.clear();draw();
+};
+$('delete-rows').onclick=async()=>{
+  if(role!=='owner'||deletingRows||!selectedRows.size)return;
+  const ids=[...selectedRows];
+  if(!confirm('確定刪除所選 '+ids.length+' 列事項及其內容？'))return;
+  deletingRows=true;updateSelection();
+  try{await save({type:'delete-rows',rows:ids});selectingRows=false;selectedRows.clear();}
+  catch{ /* Keep valid selections available if the write fails. */ }
+  finally{deletingRows=false;draw();}
+};
 function draw(){
   const done=board.rows.filter(row=>cellValue(row,'status')==='done').length;
   $('counts').textContent=`${board.rows.length-done} 待處理 · ${done} 已完成`;
-  if(resizing||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
+  updateSelection();
+  if(resizing||editingHeader||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
   needsRender=false;
-  const focusedResize=document.activeElement?.dataset.resize;
+  const {resize:focusedResize,rename:focusedRename}=document.activeElement?.dataset??{};
   const owner=role==='owner';
   const heading=element('tr'), cols=[];
   for(const column of board.columns){
-    const cell=element('th',column.name), col=element('col');cell.scope='col';col.style.width=columnWidth(column)+'px';
+    const custom=owner&&!Object.hasOwn(FIXED_COLUMNS,column.id);
+    const cell=element('th',custom?'':column.name), col=element('col');cell.scope='col';col.style.width=columnWidth(column)+'px';
+    if(custom)cell.append(renameHeader(column));
     if(owner){cell.className='resizable';cell.append(resizeHandle(column,col));}
     heading.append(cell);cols.push(col);
   }
   if(owner){
     const actions=element('th',''), col=element('col');col.style.width='48px';
-    actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');heading.append(actions);cols.push(col);
+    actions.scope='col';actions.className='row-actions';actions.setAttribute('aria-label','操作');
+    if(selectingRows){
+      const {target,check}=rowCheck('選取所有列');check.id='select-all-rows';
+      check.onchange=()=>{selectedRows.clear();if(check.checked)for(const row of board.rows)selectedRows.add(row.id);updateSelection();};
+      actions.classList.add('row-selection');actions.append(target);heading.prepend(actions);cols.unshift(col);
+    }else{heading.append(actions);cols.push(col);}
   }
   $('colgroup').replaceChildren(...cols);fitTable();
   $('head').replaceChildren(heading);
@@ -194,16 +272,24 @@ function draw(){
     if(owner){
       const action=element('td');action.className='row-actions';
       const label=rowLabel(row,board.columns);
-      action.append(button('刪除：'+label,()=>{
-        if(confirm('確定刪除「'+label+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
-      },'trash'));
-      line.append(action);
+      if(selectingRows){
+        const {target,check}=rowCheck('選取：'+label);check.dataset.selectRow=row.id;
+        check.onchange=()=>{if(check.checked)selectedRows.add(row.id);else selectedRows.delete(row.id);updateSelection();};
+        action.classList.add('row-selection');action.append(target);line.prepend(action);
+      }else{
+        action.append(button('刪除：'+label,()=>{
+          if(confirm('確定刪除「'+label+'」？'))void save({type:'delete-row',row:row.id}).catch(()=>{});
+        },'trash'));
+        line.append(action);
+      }
     }
     return line;
   });
   if(!rows.length){const row=element('tr'),empty=element('td','目前沒有處理事項');empty.className='empty';empty.colSpan=board.columns.length+Number(owner);row.append(empty);rows.push(row);}
   grid.replaceChildren(...rows);
+  updateSelection();
   if(focusedResize&&owner)$('head').querySelector(`[data-resize="${CSS.escape(focusedResize)}"]`)?.focus({preventScroll:true});
+  if(focusedRename&&owner)$('head').querySelector(`[data-rename="${CSS.escape(focusedRename)}"]`)?.focus({preventScroll:true});
 }
 grid.addEventListener('focusout',()=>queueMicrotask(()=>{if(needsRender)draw();}));
 
@@ -294,20 +380,7 @@ function arrangeColumns(draft=[]){
   if(role!=='owner')return;
   const columns=board.columns, initial=columns.map(col=>col.id);
   const order=[...draft.filter(id=>initial.includes(id)),...initial.filter(id=>!draft.includes(id))];
-  const list=element('ol'), selected=new Set();list.className='column-list';
-  const remove=button('刪除所選',()=>{
-    if(!selected.size||dialogBusy)return;
-    if(!confirm('刪除所選 '+selected.size+' 個欄位及其中的內容？'))return;
-    void runDialogAction(async()=>{
-      await save({type:'delete-columns',columns:[...selected]});
-      arrangeColumns(order);
-    });
-  });
-  remove.className='danger-action';
-  function updateRemove(){
-    remove.disabled=!selected.size;
-    remove.textContent=selected.size?'刪除 '+selected.size+' 欄':'刪除所選';
-  }
+  const list=element('ol');list.className='column-list';
   function move(id,target){
     const start=order.indexOf(id);
     if(start<0||target<0||target>=order.length||start===target)return;
@@ -338,21 +411,16 @@ function arrangeColumns(draft=[]){
       const up=button('上移：'+col.name,()=>move(id,index-1),'up'), down=button('下移：'+col.name,()=>move(id,index+1),'down');
       up.disabled=index===0;down.disabled=index===order.length-1;actions.append(up,down);
       if(!Object.hasOwn(FIXED_COLUMNS,id)){
-        const check=element('input');check.type='checkbox';check.className='select-column';check.checked=selected.has(id);
-        check.setAttribute('aria-label','選取刪除：'+col.name);
-        check.onchange=()=>{if(check.checked)selected.add(id);else selected.delete(id);updateRemove();};
-        const target=element('label');target.className='column-check';target.append(check);
-        actions.append(button('重新命名：'+col.name,()=>editText('重新命名','欄位名稱',col.name,40,name=>save({type:'rename-column',column:id,expected:col.name,name})),'edit'),target);
+        actions.append(button('刪除欄位：'+col.name,()=>{
+          if(dialogBusy||!confirm('刪除「'+col.name+'」欄位及其中內容？'))return;
+          void runDialogAction(async()=>{await save({type:'delete-column',column:id});arrangeColumns(order);});
+        },'trash'));
       }
       line.append(grip,name,actions);return line;
     }));
   }
   drawOrder();
-  updateRemove();
-  const actions=[button('取消',()=>dialog.close())];
-  if(columns.some(col=>!Object.hasOwn(FIXED_COLUMNS,col.id)))actions.push(remove);
-  actions.push(submitButton('儲存順序'));
-  showDialog('欄位順序',list,actions,async()=>{
+  showDialog('欄位順序',list,[button('取消',()=>dialog.close()),submitButton('儲存順序')],async()=>{
     if(initial.join('|')!==order.join('|'))await save({type:'order-columns',expected:initial,order});
     dialog.close();
   });

@@ -165,9 +165,13 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
       return {id:newId+'-'+index,values,assigneeName:person?.name||''};
     });
     next.rows.unshift(...inserted);
-  } else if (command.type==='delete-row') {
-    if (!row) throw new BoardConflict('此事項已刪除');
-    next.rows=next.rows.filter(item=>item.id!==row.id);
+  } else if (command.type==='delete-row' || command.type==='delete-rows') {
+    const ids=command.type==='delete-row'?[command.row]:command.rows;
+    if (!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length) throw new Error('請選擇要刪除的列');
+    const existing=new Set(next.rows.map(item=>item.id));
+    if (ids.some(id=>!existing.has(id))) throw new BoardConflict('有選取的列已被刪除，請重新選擇');
+    const removed=new Set(ids);
+    next.rows=next.rows.filter(item=>!removed.has(item.id));
   } else if (command.type==='cell') {
     if (!row || !column) throw new BoardConflict('此事項或欄位已刪除');
     const previous=cellValue(row,column.id);
@@ -195,14 +199,11 @@ export function changeBoard(board,command,{roster=[],newId}={}) {
     if (Object.hasOwn(FIXED_COLUMNS,column.id)) throw new Error('固定欄位只能調整順序');
     if (column.name!==command.expected) throw new BoardConflict('欄位名稱已被修改，請重新開啟設定');
     column.name=namedColumn();
-  } else if (command.type==='delete-columns' || command.type==='delete-column') {
-    const ids=command.type==='delete-column'?[command.column]:command.columns;
-    if (!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length) throw new Error('請選擇有效的欄位');
-    if (ids.some(id=>Object.hasOwn(FIXED_COLUMNS,id))) throw new Error('固定欄位只能調整順序或寬度');
-    if (ids.some(id=>!next.columns.some(item=>item.id===id))) throw new BoardConflict('有欄位已被刪除，請重新開啟設定');
-    const removed=new Set(ids);
-    next.columns=next.columns.filter(item=>!removed.has(item.id));
-    for (const item of next.rows) for (const id of ids) delete item.values[id];
+  } else if (command.type==='delete-column') {
+    if (!column) throw new BoardConflict('此欄位已刪除');
+    if (Object.hasOwn(FIXED_COLUMNS,column.id)) throw new Error('固定欄位只能調整順序或寬度');
+    next.columns=next.columns.filter(item=>item.id!==column.id);
+    for (const item of next.rows) delete item.values[column.id];
   } else if (command.type==='order-columns') {
     const ids=next.columns.map(item=>item.id);
     if (!Array.isArray(command.expected) || ids.join('|')!==command.expected.join('|')) throw new BoardConflict('欄位已更新，請重新排序');
