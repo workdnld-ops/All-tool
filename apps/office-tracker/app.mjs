@@ -1,4 +1,4 @@
-import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, emptyBoard, moveRowOrder, previewExcelPaste, rowLabel, studentColumnId } from './model.mjs?v=6';
+import { FIXED_COLUMNS, ROW_LIMIT, MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH, cellValue, columnSignature, columnWidth, deadlineColumnId, emptyBoard, moveRowOrder, officeDayKey, pastOfficeDeadline, previewExcelPaste, rowLabel, sharedEditableColumn, studentColumnId } from './model.mjs?v=7';
 
 const $=id=>document.getElementById(id);
 const dialog=$('dialog'), form=$('form'), grid=$('rows'), table=$('tracker-table'), sheet=$('sheet');
@@ -28,6 +28,7 @@ let dialogAction=null, dialogBusy=false, shareUrl='';
 let sharedView=new URLSearchParams(location.search).get('share')==='1', resizing=false;
 let editingHeader='', selectingRows=false, deletingRows=false;
 let orderingRows=false, rowDrag=null, undoHistory={count:0,latest:null};
+let renderedDay='';
 const selectedRows=new Set();
 const setStatus=(message,error=false)=>{$('sync').textContent=message;$('sync').classList.toggle('error',error);};
 async function api(query='',body){
@@ -58,7 +59,7 @@ function apply(data){
   document.querySelectorAll('[data-owner]').forEach(control=>{control.hidden=role!=='owner';});
   $('board').hidden=false;$('access').hidden=true;
   updateHistory();
-  if(changed)draw();
+  if(changed||officeDayKey()!==renderedDay)draw();
 }
 async function refresh(keepStatus=false){
   if(loadTask || document.hidden || queued)return loadTask;
@@ -94,11 +95,11 @@ function write(body,success){
     else setStatus(error.message,true);
     throw error;
   }).finally(()=>{queued--;updateHistory();});
-  work=request.catch(error=>{if(error.status===409)void refresh(true);});
+  work=request.catch(error=>{if(error.status===403||error.status===409)void refresh(true);});
   return request;
 }
 function save(command){
-  if(role!=='owner'&&command.type!=='cell')return Promise.reject(new Error('同仁只能編輯現有儲存格'));
+  if(role!=='owner'&&(command.type!=='cell'||!sharedEditableColumn(command.column)))return Promise.reject(new Error('分享頁只能編輯「是否完成」與「備註」'));
   return write({action:'change',command},'已儲存');
 }
 function updateHistory(){
@@ -110,15 +111,27 @@ $('undo').onclick=()=>{
   if(role!=='owner'||!undoHistory.latest||queued||rowDrag)return;
   void write({action:'undo',expected:undoHistory.latest},'已復原一筆修改').catch(()=>{});
 };
-function makeCell(row,col){
+function makeCell(row,col,pastDeadline){
   const td=element('td');td.dataset.column=col.id;
   const previous=cellValue(row,col.id);
+  const status=col.id==='status', overdue=status&&pastDeadline&&previous!=='done';
+  if(role!=='owner'&&(!sharedEditableColumn(col.id)||overdue)){
+    const value=col.id==='assignee'
+      ? previous?(people.find(person=>person.id===previous)?.name||row.assigneeName||'原負責人'):'未分配'
+      : overdue?'未完成':previous;
+    const display=element('div',value);display.className='cell-readonly';
+    if(overdue){
+      display.dataset.status='incomplete';display.title='已超過截止日期，只有管理者可以修改';
+    }
+    td.append(display);
+    return td;
+  }
   let field;
   if(col.id==='status'||col.id==='assignee'){
     field=element('select');
-    if(col.id==='status'){
-      field.append(new Option('待處理','pending'),new Option('已完成','done'));
-      field.dataset.status=previous;
+    if(status){
+      field.append(new Option(pastDeadline?'未完成':'待處理','pending'),new Option('已完成','done'));
+      field.dataset.status=overdue?'incomplete':previous;
     }else{
       field.append(new Option('未分配',''),...people.map(person=>new Option(person.name,person.id)));
       if(previous&&!people.some(person=>person.id===previous))field.add(new Option(row.assigneeName||'原負責人',previous));
@@ -136,12 +149,12 @@ function makeCell(row,col){
     const value=field.value.trim(), original=expected;
     if(value===original)return;
     expected=value;
-    if(col.id==='status')field.dataset.status=value;
+    if(status)field.dataset.status=value==='pending'&&pastDeadline?'incomplete':value;
     void save({type:'cell',row:row.id,column:col.id,expected:original,value}).catch(()=>{
       if(expected!==value)return;
       expected=original;
       if(field.value.trim()===value)field.value=original;
-      if(col.id==='status')field.dataset.status=original;
+      if(status)field.dataset.status=original==='pending'&&pastDeadline?'incomplete':original;
     });
   });
   if(field.tagName==='INPUT')field.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing)field.blur();});
@@ -329,11 +342,14 @@ function rowOrderHandle(row,line,label){
   return handle;
 }
 function draw(){
+  const day=officeDayKey(), deadline=deadlineColumnId(board.columns);
+  const past=new Set(board.rows.filter(row=>pastOfficeDeadline(row,deadline,day)).map(row=>row.id));
   const done=board.rows.filter(row=>cellValue(row,'status')==='done').length;
-  $('counts').textContent=`${board.rows.length-done} 待處理 · ${done} 已完成`;
+  const overdue=board.rows.filter(row=>past.has(row.id)&&cellValue(row,'status')!=='done').length;
+  $('counts').textContent=`${board.rows.length-done-overdue} 待處理${overdue?` · ${overdue} 未完成`:''} · ${done} 已完成`;
   updateSelection();
   if(rowDrag||resizing||editingHeader||grid.contains(document.activeElement)&&document.activeElement.matches('.cell')){needsRender=true;return;}
-  needsRender=false;
+  needsRender=false;renderedDay=day;
   const {resize:focusedResize,rename:focusedRename,orderRow:focusedRow}=document.activeElement?.dataset??{};
   const owner=role==='owner';
   const heading=element('tr'), cols=[];
@@ -359,7 +375,7 @@ function draw(){
   $('head').replaceChildren(heading);
   const rows=board.rows.map(row=>{
     const line=element('tr');line.dataset.row=row.id;
-    line.append(...board.columns.map(col=>makeCell(row,col)));
+    line.append(...board.columns.map(col=>makeCell(row,col,past.has(row.id))));
     if(owner){
       const action=element('td');action.className='row-actions';
       const label=rowLabel(row,board.columns);
@@ -563,7 +579,7 @@ async function enter(){
 }
 window.addEventListener('hashchange',()=>void enter());
 void enter();
-function refreshVisible(){if(!document.hidden&&!joining){void refresh();void refreshRoster();}}
+function refreshVisible(){if(!document.hidden&&!joining){if(role&&officeDayKey()!==renderedDay)draw();void refresh();void refreshRoster();}}
 window.addEventListener('focus',refreshVisible);
 document.addEventListener('visibilitychange',refreshVisible);
 setInterval(refreshVisible,20000);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import { BoardConflict, changeBoard, cleaningRoster, columnSignature, columnWidth, emptyBoard, moveRowOrder, previewExcelPaste, rowLabel } from '../apps/office-tracker/model.mjs';
+import { BoardConflict, changeBoard, cleaningRoster, columnSignature, columnWidth, deadlineColumnId, emptyBoard, moveRowOrder, officeDayKey, pastOfficeDeadline, previewExcelPaste, rowLabel } from '../apps/office-tracker/model.mjs';
 import { issueSession } from '../server/toolbox-auth.mjs';
 import { handleOfficeTracker, OFFICE_PATH } from '../server/office-tracker.mjs';
 import { officeUndoRecord, undoOfficeEdit } from '../server/office-history.mjs';
@@ -171,23 +171,75 @@ test('sharing links have access only to the office tracker and revocation blocks
   assert.equal((await request('',{action:'join',token})).status,401);
 });
 
-test('two devices edit different cells without replacing each other, and assignees use the live roster',async t=>{
-  const {request,owner}=await fixture(t);
+test('guests can edit only status and notes while owners can edit assignments and other cells',async t=>{
+  const {request,owner,rosterRequests}=await fixture(t);
   const created=await (await request(owner,{action:'share'})).json();
   const token=new URLSearchParams(new URL(created.url).hash.slice(1)).get('access');
   const guest=(await request('',{action:'join',token})).headers.get('Set-Cookie').split(';')[0];
   const edit=(cookie,command)=>request(cookie,{action:'change',command});
   const row=(await (await edit(owner,{type:'add-row',title:'Shared work'})).json()).board.rows[0].id;
+  const columns=(await (await edit(owner,{type:'add-column',name:'Extra'})).json()).board.columns;
+  const extra=columns.at(-1).id;
   const results=await Promise.all([
     edit(owner,{type:'cell',row,column:'assignee',expected:'',value:'測試同仁'}),
     edit(guest,{type:'cell',row,column:'status',expected:'pending',value:'done'}),
   ]);
   assert.deepEqual(results.map(result=>result.status),[200,200]);
-  assert.equal((await edit(guest,{type:'cell',row,column:'assignee',expected:'測試同仁',value:'old'})).status,400);
+  const reads=rosterRequests();
+  for(const [column,expected,value] of [['assignee','測試同仁','crew-2'],['title','Shared work','Changed'],[extra,'','Changed']]){
+    const command={type:'cell',row,column,expected,value};
+    assert.equal((await edit(guest,command)).status,403,column);
+    assert.equal((await request(owner+'; '+guest,{action:'change',command},'?share=1')).status,403,column);
+  }
+  assert.equal(rosterRequests(),reads);
+  assert.equal((await edit(owner,{type:'cell',row,column:'assignee',expected:'測試同仁',value:'old'})).status,400);
+  assert.equal((await edit(owner,{type:'cell',row,column:extra,expected:'',value:'Owner value'})).status,200);
+  assert.equal((await edit(guest,{type:'cell',row,column:'notes',expected:'',value:'Guest note'})).status,200);
   assert.equal((await edit(guest,{type:'cell',row,column:'status',expected:'pending',value:'pending'})).status,409);
   const shared=(await (await request(guest)).json()).board.rows[0];
-  assert.deepEqual(shared.values,{title:'Shared work',status:'done',assignee:'測試同仁'});
+  assert.deepEqual(shared.values,{title:'Shared work',status:'done',assignee:'測試同仁',[extra]:'Owner value',notes:'Guest note'});
   assert.equal(shared.assigneeName,'Test Crew');
+});
+
+test('deadline detection uses the full Taipei calendar day and ignores unrelated or invalid dates',()=>{
+  const columns=[{id:'unrelated',name:'日期'},{id:'alias',name:'期限'},{id:'due',name:'截止日期'}];
+  const id=deadlineColumnId(columns);
+  assert.equal(id,'due');
+  assert.equal(deadlineColumnId(columns.slice(0,1)),null);
+  const justBefore=officeDayKey(new Date('2026-06-16T15:59:59Z'));
+  const midnight=officeDayKey(new Date('2026-06-16T16:00:00Z'));
+  assert.equal(justBefore,'2026-06-16');assert.equal(midnight,'2026-06-17');
+  for(const due of ['2026-06-16','2026/6/16','２０２６年６月１６日']){
+    const row={values:{due}};
+    assert.equal(pastOfficeDeadline(row,id,justBefore),false);
+    assert.equal(pastOfficeDeadline(row,id,midnight),true);
+  }
+  for(const due of ['2026/2/30','06/16','未知',''])assert.equal(pastOfficeDeadline({values:{due}},id,midnight),false);
+});
+
+test('a pending row past its deadline locks only its status on the share link',async t=>{
+  const {request,owner}=await fixture(t);
+  const created=await (await request(owner,{action:'share'})).json();
+  const token=new URLSearchParams(new URL(created.url).hash.slice(1)).get('access');
+  const guest=(await request('',{action:'join',token})).headers.get('Set-Cookie').split(';')[0];
+  const edit=(cookie,command,query='')=>request(cookie,{action:'change',command},query);
+  const {board}=await (await edit(owner,{type:'add-column',name:'截止日期'})).json();
+  const id=board.columns.at(-1).id;
+  const {board:saved}=await (await edit(owner,{type:'paste-rows',expected:columnSignature(board.columns),rows:[
+    {title:'Past due',status:'pending',[id]:'2000/1/1'},{title:'Due today',status:'pending',[id]:officeDayKey()},
+    {title:'Already done',status:'done',[id]:'2000/1/1'},
+  ]})).json();
+  const [late,today,done]=saved.rows;
+  const complete=row=>({type:'cell',row:row.id,column:'status',expected:'pending',value:'done'});
+  assert.equal((await edit(guest,complete(late))).status,403);
+  assert.equal((await edit(owner+'; '+guest,complete(late),'?share=1')).status,403);
+  assert.equal((await edit(guest,{type:'cell',row:late.id,column:'notes',expected:'',value:'Still editable'})).status,200);
+  assert.equal((await edit(guest,complete(today))).status,200);
+  assert.equal((await edit(owner,complete(late))).status,200);
+  const current=(await (await request(guest)).json()).board.rows;
+  assert.ok(current.every(row=>row.values.status==='done'));
+  assert.equal(current.find(row=>row.id===done.id).values.title,'Already done');
+  assert.equal(current.find(row=>row.id===late.id).values.notes,'Still editable');
 });
 
 test('an owner can import multiple rows atomically and preserve previous records',async t=>{

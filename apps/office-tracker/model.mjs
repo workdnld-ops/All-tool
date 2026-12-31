@@ -1,4 +1,5 @@
 export const FIXED_COLUMNS = Object.freeze({title:'處理事項',assignee:'負責人',status:'是否完成',notes:'備註'});
+export const sharedEditableColumn = id => id==='status'||id==='notes';
 export const ROW_LIMIT = 500;
 export const COLUMN_LIMIT = 20;
 export const PASTE_LIMIT = 60000;
@@ -28,6 +29,29 @@ export function cleaningRoster(raw) {
 
 export function cellValue(row,column) {
   return column==='status' ? (row.values.status || 'pending') : (row.values[column] ?? '');
+}
+
+const taipeiDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'});
+export const officeDayKey = (now=new Date()) => taipeiDate.format(now);
+const deadlineNames=['截止日期','截止日','到期日期','到期日','期限'];
+export function deadlineColumnId(columns){
+  for(const name of deadlineNames){
+    const column=columns.find(col=>col.name.normalize('NFKC').trim()===name);
+    if(column)return column.id;
+  }
+  return null;
+}
+export function pastOfficeDeadline(row,deadlineId,today=officeDayKey()){
+  const raw=deadlineId&&row.values[deadlineId];
+  if(typeof raw!=='string')return false;
+  const text=raw.normalize('NFKC').trim();
+  const numeric=text.match(/^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/);
+  const written=text.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+  const parts=numeric?[numeric[1],numeric[3],numeric[4]]:written?.slice(1);
+  if(!parts)return false;
+  const date=parts.map(part=>part.padStart(2,'0')).join('-');
+  const parsed=new Date(date+'T00:00:00Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date&&date<today;
 }
 
 export const columnSignature = columns => JSON.stringify(columns.map(({id,name})=>[id,name]));

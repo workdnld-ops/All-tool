@@ -1,5 +1,5 @@
 import { hasSession } from './toolbox-auth.mjs';
-import { BoardConflict, changeBoard, cleaningRoster, emptyBoard } from '../apps/office-tracker/model.mjs';
+import { BoardConflict, cellValue, changeBoard, cleaningRoster, deadlineColumnId, emptyBoard, pastOfficeDeadline, sharedEditableColumn } from '../apps/office-tracker/model.mjs';
 import { HISTORY_LIMIT, emptyHistory, officeUndoRecord, undoOfficeEdit } from './office-history.mjs';
 
 export const OFFICE_PATH='/apps/office-tracker/';
@@ -118,7 +118,7 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
     if (undo&&(!current||!Number.isSafeInteger(body.expected)||body.expected<=0))return json({error:'沒有可復原的修改'},409);
     if (!undo&&body.action!=='change') return json({error:'無效操作'},400);
     const command=body.command;
-    if (!owner && command?.type!=='cell') return json({error:'同仁只能編輯現有儲存格'},403);
+    if (!owner && (command?.type!=='cell'||!sharedEditableColumn(command.column))) return json({error:'分享頁只能編輯「是否完成」與「備註」'},403);
     if (!current) { await initialize(db); current=await getRow(db); }
     const needsRoster=command?.type==='cell'&&command.column==='assignee'&&command.value
       || command?.type==='paste-rows'&&Array.isArray(command.rows)&&command.rows.some(row=>row?.assignee);
@@ -127,6 +127,10 @@ export async function handleOfficeTracker(request,env,fetcher=fetch) {
     for (let attempt=0;attempt<3;attempt++) {
       if (!owner && guestHash!==current.invite_hash) return json({error:'邀請連結已撤銷'},401);
       const {rows,columns,historyReady}=JSON.parse(current.payload), before={rows,columns};
+      if(!owner&&command.column==='status'){
+        const row=rows.find(item=>item.id===command.row);
+        if(row&&cellValue(row,'status')!=='done'&&pastOfficeDeadline(row,deadlineColumnId(columns)))return json({error:'已超過截止日期，只有管理者能變更完成狀態'},403);
+      }
       let next, entry=null;
       try {
         if(undo){
